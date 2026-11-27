@@ -5,9 +5,14 @@ set -euo pipefail
 # PNCOS Custom Debian Live & Installable ISO Builder
 # ==============================================================================
 WORK_DIR="$HOME/pncos-build"
+OUTPUT_DIR="$HOME"
 DISTRO_NAME="PNCOS"
 TOOL_NAME="PNCOS"
 TOOL_BINARY_NAME="pncos"
+
+# Default Live Credentials (can be overridden when prompted or via env vars)
+LIVE_USER="${LIVE_USER:-pnc}"
+LIVE_PASS="${LIVE_PASS:-}"
 
 SOURCE_TOOL_PATH=""
 if [[ -n "${1:-}" && -e "${1:-}" ]]; then
@@ -18,6 +23,18 @@ if [[ $EUID -eq 0 ]]; then
   echo "ERROR: Run this script as a regular user with sudo privileges, not directly as root."
   exit 1
 fi
+
+# Prompt for Live USB Username and Password before starting the build
+read -r -p "Enter Live USB username [default: $LIVE_USER]: " input_user
+LIVE_USER="${input_user:-$LIVE_USER}"
+
+while [[ -z "$LIVE_PASS" ]]; do
+  read -r -s -p "Enter Live USB password for '$LIVE_USER': " LIVE_PASS
+  echo ""
+  if [[ -z "$LIVE_PASS" ]]; then
+    echo "Password cannot be empty."
+  fi
+done
 
 echo "=== [1/7] Installing host build dependencies ==="
 sudo apt-get update
@@ -48,7 +65,7 @@ lb config \
   --mirror-chroot "http://debian.org" \
   --mirror-binary "http://debian.org" \
   --archive-areas "main contrib non-free-firmware" \
-  --bootappend-live "boot=live components persistence quiet splash" \
+  --bootappend-live "boot=live components username=$LIVE_USER quiet splash" \
   --iso-application "$DISTRO_NAME" \
   --iso-volume "$DISTRO_NAME"
 
@@ -60,6 +77,7 @@ echo "=== [3/7] Defining system packages ==="
 mkdir -p config/package-lists
 cat << 'EOF' > config/package-lists/minimal-system.list.chroot
 systemd-sysv
+libpam-systemd
 live-boot
 live-config
 live-config-systemd
@@ -111,7 +129,6 @@ if [[ -n "$SOURCE_TOOL_PATH" && -f "$SOURCE_TOOL_PATH" ]]; then
   echo "Copying custom tool from: $SOURCE_TOOL_PATH"
   cp "$SOURCE_TOOL_PATH" "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 else
-  echo "No external tool provided. Creating a sample launcher at /usr/local/bin/$TOOL_BINARY_NAME"
   cat << EOF > "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 #!/usr/bin/env bash
 lxterminal -t "$TOOL_NAME" -e bash -c '
@@ -126,13 +143,13 @@ EOF
 fi
 chmod +x "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 
-echo "=== [5/7] Configuring LightDM, XDG Portals, Dark Theme, and Text-Only JWM ==="
-mkdir -p config/includes.chroot/etc/lightdm/lightdm.conf.d
-cat << 'EOF' > config/includes.chroot/etc/lightdm/lightdm.conf.d/autologin.conf
-[Seat:*]
-autologin-user=user
-autologin-user-timeout=0
-user-session=jwm
+echo "=== [5/7] Configuring User, XDG Portals, Dark Theme, and Text-Only JWM ==="
+# Configure live-config username & groups (live-config handles LightDM autologin automatically)
+mkdir -p config/includes.chroot/etc/live/config.conf.d
+cat << EOF > config/includes.chroot/etc/live/config.conf.d/10-user.conf
+LIVE_USERNAME="$LIVE_USER"
+LIVE_USER_FULLNAME="$DISTRO_NAME User"
+LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev powerdev scanner bluetooth sudo"
 EOF
 
 mkdir -p config/includes.chroot/etc/xdg/xdg-desktop-portal
@@ -220,27 +237,35 @@ cat << EOF > config/includes.chroot/etc/jwm/system.jwmrc
 </JWM>
 EOF
 
-echo "=== [6/7] Adding chroot setup hook for NetworkManager ==="
+echo "=== [6/7] Adding chroot setup hook for NetworkManager & Live Password ==="
 mkdir -p config/hooks/normal
-cat << 'EOF' > config/hooks/normal/0100-setup-system.hook.chroot
+cat << EOF > config/hooks/normal/0100-setup-system.hook.chroot
 #!/bin/sh
 set -e
+
 systemctl enable NetworkManager
+
+# Set custom password and sudo privileges for '$LIVE_USER' at live boot
+mkdir -p /lib/live/config
+cat << 'INNER_EOF' > /lib/live/config/9999-custom-password
+#!/bin/sh
+echo "$LIVE_USER:$LIVE_PASS" | chpasswd
+echo "$LIVE_USER ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/live-user
+chmod 0440 /etc/sudoers.d/live-user
+INNER_EOF
+chmod +x /lib/live/config/9999-custom-password
 EOF
 chmod +x config/hooks/normal/0100-setup-system.hook.chroot
 
-
-echo "=== [7/7] setting permissions ==="
+echo "=== [7/7] Building the bootable ISO (this takes 5-15 minutes) ==="
 sudo lb build
 
 ISO_FILE=$(ls -1 *.iso | head -n 1)
-OUTPUT_DIR="$HOME"
-
-# Transfer ownership from root to the current user and move out of build dir
 sudo chown -R "$USER:$USER" "$WORK_DIR"
 mv "$WORK_DIR/$ISO_FILE" "$OUTPUT_DIR/$ISO_FILE"
-ISO_FILE=$(ls -1 *.iso | head -n 1)
+
 echo "=================================================================="
 echo "BUILD COMPLETE!"
-echo "ISO Location: $WORK_DIR/$ISO_FILE"
+echo "ISO Location: $OUTPUT_DIR/$ISO_FILE"
+echo "Live Login:   $LIVE_USER / (your chosen password)"
 echo "=================================================================="
