@@ -15,16 +15,35 @@ else
   exit 1
 fi
 
-echo "[1/5] Installing dark GTK theme, icons, and monospace fonts..."
+echo "[1/6] Installing dark GTK theme, icons, fonts, file manager, and battery tray tools..."
 ${SUDO_CMD} apt-get update -y
 ${SUDO_CMD} apt-get install -y --no-install-recommends \
   arc-theme \
   papirus-icon-theme \
   fonts-jetbrains-mono \
   fonts-dejavu-core \
+  pcmanfm \
+  cbatticon \
+  acpi \
   python3
 
-echo "[2/5] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
+echo "[2/6] Styling LightDM login screen to match dark theme..."
+if [[ -f /etc/lightdm/lightdm-gtk-greeter.conf ]]; then
+  ${SUDO_CMD} cp /etc/lightdm/lightdm-gtk-greeter.conf "/etc/lightdm/lightdm-gtk-greeter.conf.bak.$(date +%Y%m%d%H%M%S)"
+fi
+
+${SUDO_CMD} tee /etc/lightdm/lightdm-gtk-greeter.conf >/dev/null <<'EOF'
+[greeter]
+theme-name=Arc-Dark
+icon-theme-name=Papirus-Dark
+font-name=DejaVu Sans 10
+background=#1e1e2e
+user-background=false
+indicators=~host;~spacer;~clock;~spacer;~session;~power
+clock-format=%a %d %b  %H:%M
+EOF
+
+echo "[3/6] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
 mkdir -p "${TARGET_HOME}/.config/gtk-3.0"
 
 cat <<'EOF' > "${TARGET_HOME}/.gtkrc-2.0"
@@ -41,7 +60,7 @@ gtk-font-name=DejaVu Sans 10
 gtk-application-prefer-dark-theme=1
 EOF
 
-echo "[3/5] Styling LXTerminal with dark palette and JetBrains Mono..."
+echo "[4/6] Styling LXTerminal with dark palette and JetBrains Mono..."
 mkdir -p "${TARGET_HOME}/.config/lxterminal"
 
 cat <<'EOF' > "${TARGET_HOME}/.config/lxterminal/lxterminal.conf"
@@ -84,7 +103,7 @@ disablealt=false
 disableconfirm=false
 EOF
 
-echo "[4/5] Building dark JWM theme, tray, and custom hotkeys (~/.jwmrc)..."
+echo "[5/6] Building dark JWM theme, panel buttons, battery tray, and hotkeys (~/.jwmrc)..."
 if [[ -f "${TARGET_HOME}/.jwmrc" ]]; then
   cp "${TARGET_HOME}/.jwmrc" "${TARGET_HOME}/.jwmrc.bak.$(date +%Y%m%d%H%M%S)"
 fi
@@ -105,6 +124,9 @@ for tag in ("WindowStyle", "TrayStyle", "TaskListStyle", "PagerStyle", "MenuStyl
     text = re.sub(rf"<{tag}\b[^/]*/>", "", text, flags=re.DOTALL)
 
 theme_block = """
+    <!-- Autostart Battery Tray Indicator (guarded against duplicates on JWM restart) -->
+    <StartupCommand>pgrep -x cbatticon >/dev/null || cbatticon -u 30 -c "lxterminal -e 'acpi -V; read -n 1'"</StartupCommand>
+
     <!-- Virtual Desktops & Solid Dark Wallpaper -->
     <Desktops width="4" height="1">
         <Background type="solid">#1e1e2e</Background>
@@ -115,6 +137,8 @@ theme_block = """
         <TrayButton label=" Apps ">root:1</TrayButton>
         <Spacer width="4"/>
         <TrayButton label=" Term ">exec:lxterminal</TrayButton>
+        <Spacer width="4"/>
+        <TrayButton label=" Files ">exec:pcmanfm</TrayButton>
         <Spacer width="6"/>
         <Pager labeled="true"/>
         <Spacer width="6"/>
@@ -199,6 +223,7 @@ theme_block = """
 
     <!-- Custom Hotkeys (4 = Super/Windows key, A = Alt, S = Shift) -->
     <Key mask="4" key="Return">exec:lxterminal</Key>
+    <Key mask="4" key="e">exec:pcmanfm</Key>
     <Key mask="4" key="space">root:1</Key>
     <Key mask="4" key="q">close</Key>
     <Key mask="4" key="m">maximize</Key>
@@ -226,7 +251,7 @@ if [[ "${EUID}" -eq 0 ]]; then
     "${TARGET_HOME}/.config/lxterminal"
 fi
 
-echo "[5/5] Validating JWM configuration and reloading..."
+echo "[6/6] Validating JWM configuration and reloading..."
 if [[ "${EUID}" -eq 0 ]]; then
   su - "${TARGET_USER}" -c "jwm -p"
 else
@@ -239,8 +264,8 @@ fi
 
 echo "================================================================="
 echo "Theme applied successfully for '${TARGET_USER}'!"
-echo " - Wallpaper: Solid #1e1e2e dark slate"
-echo " - Active accent: #89b4fa | GTK: Arc-Dark | Icons: Papirus-Dark"
-echo " - Terminal: JetBrains Mono 11 on #1e1e2e"
-echo " - Hotkeys active (Super+Enter, Super+Space, Super+Left/Right, etc.)"
+echo " - Panel Buttons: Apps | Term | Files (pcmanfm)"
+echo " - LightDM Greeter: Arc-Dark / Papirus-Dark on #1e1e2e background"
+echo " - Battery Tray: cbatticon active in JWM Dock (hover for %, click for details)"
+echo " - Hotkeys active (Super+Enter, Super+E, Super+Space, Super+Left/Right, etc.)"
 echo "================================================================="
