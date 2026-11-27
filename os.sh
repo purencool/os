@@ -9,6 +9,7 @@ OUTPUT_DIR="$HOME"
 DISTRO_NAME="PNCOS"
 TOOL_NAME="PNCOS"
 TOOL_BINARY_NAME="pncos"
+MIRROR_URL="http://debian.org"
 
 # Default Live Credentials (can be overridden when prompted or via env vars)
 LIVE_USER="${LIVE_USER:-pnc}"
@@ -61,9 +62,12 @@ lb config \
   --initsystem systemd \
   --apt-recommends false \
   --security false \
-  --mirror-bootstrap "http://debian.org" \
-  --mirror-chroot "http://debian.org" \
-  --mirror-binary "http://debian.org" \
+  --mirror-bootstrap "$MIRROR_URL" \
+  --parent-mirror-bootstrap "$MIRROR_URL" \
+  --mirror-chroot "$MIRROR_URL" \
+  --parent-mirror-chroot "$MIRROR_URL" \
+  --mirror-binary "$MIRROR_URL" \
+  --parent-mirror-binary "$MIRROR_URL" \
   --archive-areas "main contrib non-free-firmware" \
   --bootappend-live "boot=live components username=$LIVE_USER quiet splash" \
   --iso-application "$DISTRO_NAME" \
@@ -144,7 +148,6 @@ fi
 chmod +x "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 
 echo "=== [5/7] Configuring User, XDG Portals, Dark Theme, and Text-Only JWM ==="
-# Configure live-config username & groups (live-config handles LightDM autologin automatically)
 mkdir -p config/includes.chroot/etc/live/config.conf.d
 cat << EOF > config/includes.chroot/etc/live/config.conf.d/10-user.conf
 LIVE_USERNAME="$LIVE_USER"
@@ -245,7 +248,6 @@ set -e
 
 systemctl enable NetworkManager
 
-# Set custom password and sudo privileges for '$LIVE_USER' at live boot
 mkdir -p /lib/live/config
 cat << 'INNER_EOF' > /lib/live/config/9999-custom-password
 #!/bin/sh
