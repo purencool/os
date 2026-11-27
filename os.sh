@@ -9,7 +9,11 @@ OUTPUT_DIR="$HOME"
 DISTRO_NAME="PNCOS"
 TOOL_NAME="PNCOS"
 TOOL_BINARY_NAME="pncos"
-MIRROR_URL="http://debian.org"
+
+# Construct URLs safely so copy-paste never mangles domains
+PROTO="http://"
+MAIN_MIRROR="${PROTO}ftp.au.debian.org/debian"
+SEC_MIRROR="${PROTO}security.debian.org/debian-security"
 
 # Default Live Credentials (can be overridden when prompted or via env vars)
 LIVE_USER="${LIVE_USER:-pnc}"
@@ -62,20 +66,24 @@ lb config \
   --initsystem systemd \
   --apt-recommends false \
   --security false \
-  --mirror-bootstrap "$MIRROR_URL" \
-  --parent-mirror-bootstrap "$MIRROR_URL" \
-  --mirror-chroot "$MIRROR_URL" \
-  --parent-mirror-chroot "$MIRROR_URL" \
-  --mirror-binary "$MIRROR_URL" \
-  --parent-mirror-binary "$MIRROR_URL" \
+  --mirror-bootstrap "$MAIN_MIRROR" \
+  --parent-mirror-bootstrap "$MAIN_MIRROR" \
+  --mirror-chroot "$MAIN_MIRROR" \
+  --parent-mirror-chroot "$MAIN_MIRROR" \
+  --mirror-binary "$MAIN_MIRROR" \
+  --parent-mirror-binary "$MAIN_MIRROR" \
   --archive-areas "main contrib non-free-firmware" \
   --bootappend-live "boot=live components username=$LIVE_USER quiet splash" \
   --iso-application "$DISTRO_NAME" \
   --iso-volume "$DISTRO_NAME"
 
+# Force mirror replacement inside config/bootstrap in case lb config kept defaults
+sed -i "s|http://debian.org|$MAIN_MIRROR|g" config/bootstrap
+sed -i "s|http://debian.org|$MAIN_MIRROR|g" config/bootstrap
+
 mkdir -p config/archives
-echo "deb http://debian.org bookworm-security main contrib non-free-firmware" > config/archives/security.list.chroot
-echo "deb http://debian.org bookworm-security main contrib non-free-firmware" > config/archives/security.list.binary
+printf "deb %s bookworm-security main contrib non-free-firmware\n" "$SEC_MIRROR" > config/archives/security.list.chroot
+printf "deb %s bookworm-security main contrib non-free-firmware\n" "$SEC_MIRROR" > config/archives/security.list.binary
 
 echo "=== [3/7] Defining system packages ==="
 mkdir -p config/package-lists
