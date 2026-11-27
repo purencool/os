@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+WORK_DIR="$HOME/pncos-build"
 ISO_PATH="${1:-}"
 
 if [[ -z "$ISO_PATH" ]]; then
-  ISO_PATH=$(ls -1t "$HOME/os"/*.iso 2>/dev/null | head -n 1 || true)
+  ISO_PATH=$(ls -1t "$WORK_DIR"/*.iso "$HOME"/*.iso 2>/dev/null | head -n 1 || true)
 fi
 
 if [[ -z "$ISO_PATH" || ! -f "$ISO_PATH" ]]; then
-  echo "ERROR: No ISO file found. Pass the path as an argument:"
+  echo "ERROR: No ISO file found in $WORK_DIR (or $HOME). Pass the path as an argument:"
   echo "  $0 /path/to/your-image.iso"
   exit 1
 fi
