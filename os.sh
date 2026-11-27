@@ -2,16 +2,17 @@
 set -euo pipefail
 
 # ==============================================================================
-# CONFIGURATION VARIABLES (Edit these before running)
+# PNCOS Custom Debian Live & Installable ISO Builder
 # ==============================================================================
-WORK_DIR="$HOME/os"
+WORK_DIR="$HOME/pncos-build"
 DISTRO_NAME="PNCOS"
 TOOL_NAME="PNCOS"
 TOOL_BINARY_NAME="pncos"
-# Optional: Pass the path to your compiled binary or script as the 1st argument.
-# If left empty or not found, a sample launcher script will be generated.
-SOURCE_TOOL_PATH="${1:-}"
-# ==============================================================================
+
+SOURCE_TOOL_PATH=""
+if [[ -n "${1:-}" && -e "${1:-}" ]]; then
+  SOURCE_TOOL_PATH="$(realpath "${1}")"
+fi
 
 if [[ $EUID -eq 0 ]]; then
   echo "ERROR: Run this script as a regular user with sudo privileges, not directly as root."
@@ -20,9 +21,10 @@ fi
 
 echo "=== [1/7] Installing host build dependencies ==="
 sudo apt-get update
-sudo apt-get install -y live-build debootstrap xorriso isolinux syslinux-common parted dosfstools e2fsprogs
+sudo apt-get install -y \
+  live-build debootstrap xorriso isolinux syslinux-common \
+  parted dosfstools e2fsprogs zstd
 
-# Patch Ubuntu's live-build script to look in dists/bookworm/main/Contents-amd64.gz
 for LB_SCRIPT in /usr/lib/live/build/lb_chroot_linux-image /usr/share/live/build/scripts/build/lb_chroot_linux-image; do
   if [[ -f "$LB_SCRIPT" ]]; then
     sudo sed -i 's|/dists/\${LB_PARENT_DISTRIBUTION}/Contents-|/dists/\${LB_PARENT_DISTRIBUTION}/main/Contents-|g' "$LB_SCRIPT"
@@ -31,11 +33,10 @@ for LB_SCRIPT in /usr/lib/live/build/lb_chroot_linux-image /usr/share/live/build
 done
 
 echo "=== [2/7] Initializing clean live-build workspace at $WORK_DIR ==="
-rm -rf "$WORK_DIR"
+sudo rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR"
 cd "$WORK_DIR"
 
-# Use deb.debian.org mirrors, systemd init, and --security false to configure bookworm-security cleanly
 lb config \
   --distribution bookworm \
   --architecture amd64 \
@@ -43,43 +44,44 @@ lb config \
   --initsystem systemd \
   --apt-recommends false \
   --security false \
-  --mirror-bootstrap "http://deb.debian.org/debian/" \
-  --mirror-chroot "http://deb.debian.org/debian/" \
-  --mirror-binary "http://deb.debian.org/debian/" \
+  --mirror-bootstrap "http://debian.org" \
+  --mirror-chroot "http://debian.org" \
+  --mirror-binary "http://debian.org" \
   --archive-areas "main contrib non-free-firmware" \
   --bootappend-live "boot=live components persistence quiet splash" \
   --iso-application "$DISTRO_NAME" \
   --iso-volume "$DISTRO_NAME"
 
-# Explicitly configure Debian 12's 'bookworm-security' repository
 mkdir -p config/archives
-echo "deb http://security.debian.org/debian-security bookworm-security main contrib non-free-firmware" > config/archives/security.list.chroot
-echo "deb http://security.debian.org/debian-security bookworm-security main contrib non-free-firmware" > config/archives/security.list.binary
+echo "deb http://debian.org bookworm-security main contrib non-free-firmware" > config/archives/security.list.chroot
+echo "deb http://debian.org bookworm-security main contrib non-free-firmware" > config/archives/security.list.binary
 
-echo "=== [3/7] Defining minimal UI, Wi-Fi firmware, browser, git, and installer ==="
+echo "=== [3/7] Defining system packages ==="
 mkdir -p config/package-lists
 cat << 'EOF' > config/package-lists/minimal-system.list.chroot
-# Init & Live Boot Support
 systemd-sysv
 live-boot
 live-config
 live-config-systemd
-
-# Bootloader support inside chroot
+zstd
 isolinux
 syslinux-common
-
-# Core Display & Minimal Window Manager
 xorg
 jwm
 lightdm
 lxterminal
 lxpolkit
 dbus-x11
-
-# Networking & Wireless Firmware
+gnome-themes-extra
+mesa-vulkan-drivers
+libvulkan1
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+gnome-keyring
+libsecret-1-0
+fonts-liberation
+fonts-noto-color-emoji
 network-manager
-network-manager-gnome
 wpasupplicant
 wireless-tools
 rfkill
@@ -88,35 +90,28 @@ firmware-iwlwifi
 firmware-realtek
 firmware-atheros
 firmware-brcm80211
-
-# Browser & Developer Tools
 firefox-esr
 git
-
-# GUI Package Manager (python3-six required when --apt-recommends false is used)
+vim
 synaptic
 apt-xapian-index
 python3-six
-
-# Hardware OS Installer
 calamares
 calamares-settings-debian
-
-# Essential Live & Disk Utilities
 sudo
 nano
 curl
 ca-certificates
 EOF
 
-echo "=== [4/7] Bundling your custom software tool ==="
+echo "=== [4/7] Bundling custom software tool ==="
 mkdir -p config/includes.chroot/usr/local/bin
 
 if [[ -n "$SOURCE_TOOL_PATH" && -f "$SOURCE_TOOL_PATH" ]]; then
   echo "Copying custom tool from: $SOURCE_TOOL_PATH"
   cp "$SOURCE_TOOL_PATH" "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 else
-  echo "No external tool provided. Creating a sample executable at /usr/local/bin/$TOOL_BINARY_NAME"
+  echo "No external tool provided. Creating a sample launcher at /usr/local/bin/$TOOL_BINARY_NAME"
   cat << EOF > "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 #!/usr/bin/env bash
 lxterminal -t "$TOOL_NAME" -e bash -c '
@@ -131,8 +126,7 @@ EOF
 fi
 chmod +x "config/includes.chroot/usr/local/bin/$TOOL_BINARY_NAME"
 
-echo "=== [5/7] Configuring LightDM autologin and JWM menu + auto-launch ==="
-# 1. LightDM Autologin for the default live user ('user')
+echo "=== [5/7] Configuring LightDM, XDG Portals, Dark Theme, and Text-Only JWM ==="
 mkdir -p config/includes.chroot/etc/lightdm/lightdm.conf.d
 cat << 'EOF' > config/includes.chroot/etc/lightdm/lightdm.conf.d/autologin.conf
 [Seat:*]
@@ -141,21 +135,40 @@ autologin-user-timeout=0
 user-session=jwm
 EOF
 
-# 2. JWM Configuration: Menu, Taskbar, Polkit agent, Network applet, and Auto-Launch Tool
+mkdir -p config/includes.chroot/etc/xdg/xdg-desktop-portal
+cat << 'EOF' > config/includes.chroot/etc/xdg/xdg-desktop-portal/portals.conf
+[preferred]
+default=gtk
+EOF
+
+mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
+cat << 'EOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
+[Settings]
+gtk-theme-name=Adwaita-dark
+gtk-application-prefer-dark-theme=1
+gtk-button-images=0
+gtk-menu-images=0
+EOF
+
+mkdir -p config/includes.chroot/etc/skel/.config/gtk-4.0
+cat << 'EOF' > config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini
+[Settings]
+gtk-application-prefer-dark-theme=1
+EOF
+
 mkdir -p config/includes.chroot/etc/jwm
 cat << EOF > config/includes.chroot/etc/jwm/system.jwmrc
 <?xml version="1.0"?>
 <JWM>
-  <!-- Programs that auto-launch immediately on boot -->
+  <StartupCommand>gnome-keyring-daemon --start --components=secrets &amp;</StartupCommand>
   <StartupCommand>lxpolkit &amp;</StartupCommand>
-  <StartupCommand>nm-applet &amp;</StartupCommand>
   <StartupCommand>/usr/local/bin/$TOOL_BINARY_NAME &amp;</StartupCommand>
 
-  <!-- Simple Start Menu -->
   <RootMenu onroot="123">
     <Program label="$TOOL_NAME">/usr/local/bin/$TOOL_BINARY_NAME</Program>
-    <Program label="Firefox">firefox-esr</Program>
     <Program label="Terminal">lxterminal</Program>
+    <Program label="Firefox">firefox-esr</Program>
+    <Program label="Wi-Fi Setup (nmtui)">lxterminal -e nmtui</Program>
     <Program label="Package Manager (Synaptic)">pkexec synaptic</Program>
     <Separator/>
     <Program label="Install OS to Hard Drive">pkexec calamares</Program>
@@ -165,15 +178,15 @@ cat << EOF > config/includes.chroot/etc/jwm/system.jwmrc
     <Program label="Shut Down">systemctl poweroff</Program>
   </RootMenu>
 
-  <!-- Bottom Panel -->
-  <Tray x="0" y="-1" height="30" autohide="off">
-    <TrayButton label="Menu">root:1</TrayButton>
-    <TaskList maxwidth="256"/>
-    <Dock/>
-    <Clock format="%H:%M"/>
+  <Tray x="0" y="-1" height="28" autohide="off">
+    <TrayButton label="[ Menu ]">root:1</TrayButton>
+    <TaskList maxwidth="256" labeled="true"/>
+    <Clock format="%Y-%m-%d %H:%M"/>
   </Tray>
 
-  <Desktops width="1" height="1"/>
+  <Desktops width="1" height="1">
+    <Background type="solid">#1E1E1E</Background>
+  </Desktops>
 
   <WindowStyle>
     <Font>Sans-10:bold</Font>
@@ -184,10 +197,26 @@ cat << EOF > config/includes.chroot/etc/jwm/system.jwmrc
       <Background>#2B5B84</Background>
     </Active>
     <Inactive>
-      <Foreground>#CCCCCC</Foreground>
-      <Background>#333333</Background>
+      <Foreground>#AAAAAA</Foreground>
+      <Background>#252526</Background>
     </Inactive>
   </WindowStyle>
+
+  <TrayStyle>
+    <Font>Sans-10</Font>
+    <Background>#1E1E1E</Background>
+    <Foreground>#E0E0E0</Foreground>
+  </TrayStyle>
+
+  <MenuStyle>
+    <Font>Sans-10</Font>
+    <Foreground>#E0E0E0</Foreground>
+    <Background>#252526</Background>
+    <Active>
+      <Foreground>#FFFFFF</Foreground>
+      <Background>#2B5B84</Background>
+    </Active>
+  </MenuStyle>
 </JWM>
 EOF
 
@@ -196,8 +225,6 @@ mkdir -p config/hooks/normal
 cat << 'EOF' > config/hooks/normal/0100-setup-system.hook.chroot
 #!/bin/sh
 set -e
-
-# Enable NetworkManager at boot
 systemctl enable NetworkManager
 EOF
 chmod +x config/hooks/normal/0100-setup-system.hook.chroot
