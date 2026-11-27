@@ -229,9 +229,16 @@ systemctl enable NetworkManager
 EOF
 chmod +x config/hooks/normal/0100-setup-system.hook.chroot
 
-echo "=== [7/7] Building the bootable ISO (this takes 5-15 minutes) ==="
+
+echo "=== [7/7] setting permissions ==="
 sudo lb build
 
+ISO_FILE=$(ls -1 *.iso | head -n 1)
+OUTPUT_DIR="$HOME"
+
+# Transfer ownership from root to the current user and move out of build dir
+sudo chown -R "$USER:$USER" "$WORK_DIR"
+mv "$WORK_DIR/$ISO_FILE" "$OUTPUT_DIR/$ISO_FILE"
 ISO_FILE=$(ls -1 *.iso | head -n 1)
 echo "=================================================================="
 echo "BUILD COMPLETE!"
