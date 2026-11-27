@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -11,14 +12,15 @@ export DEBIAN_FRONTEND=noninteractive
 AGENT_USER="agent"
 AGENT_HOME="/home/${AGENT_USER}"
 
-# Set to "true" if you also want JWM (Joe's Window Manager) desktop GUI installed
-INSTALL_JWM_DESKTOP="false"
+# Set to "true" to install JWM (Joe's Window Manager) and start it at graphical login
+INSTALL_JWM_DESKTOP="true"
 
-echo "[1/7] Updating system and installing core utilities + sudo..."
+echo "[1/7] Updating system and installing core utilities, sudo, and acl..."
 apt-get update -y
 apt-get upgrade -y
 apt-get install -y --no-install-recommends \
   sudo \
+  acl \
   ca-certificates \
   curl \
   wget \
@@ -30,19 +32,14 @@ apt-get install -y --no-install-recommends \
   openssh-client \
   procps
 
-echo "[2/7] Installing AI agent runtime dependencies (Python, JVM with GUI, build tools)..."
-# default-jdk (non-headless) installs the full JVM with AWT/Swing/X11 GUI libraries
-# xvfb allows the agent to run GUI apps inside a virtual display if headless
+echo "[2/7] Installing AI agent runtime dependencies (Python, build tools)..."
 apt-get install -y --no-install-recommends \
   python3 \
   python3-pip \
   python3-venv \
   pipx \
   build-essential \
-  sqlite3 \
-  default-jdk \
-  xvfb \
-  fonts-dejavu-core
+  sqlite3
 
 if [[ "${INSTALL_JWM_DESKTOP}" == "true" ]]; then
   echo "[2b/7] Installing lightweight JWM desktop environment..."
@@ -50,7 +47,18 @@ if [[ "${INSTALL_JWM_DESKTOP}" == "true" ]]; then
     xorg \
     jwm \
     lightdm \
-    lxterminal
+    lightdm-gtk-greeter \
+    lxterminal \
+    fonts-dejavu-core
+
+  # Ensure LightDM defaults to the JWM session upon login
+  install -d -m 0755 /etc/lightdm/lightdm.conf.d
+  cat <<'EOF' > /etc/lightdm/lightdm.conf.d/50-jwm.conf
+[Seat:*]
+user-session=jwm
+EOF
+
+  systemctl set-default graphical.target
   systemctl enable lightdm
 fi
 
@@ -88,7 +96,7 @@ for grp in sudo adm wheel root; do
 done
 
 # Create isolated workspace and Himalaya config directory
-install -d -m 0700 -o "${AGENT_USER}" -g "${AGENT_USER}" \
+install -d -m 0770 -o "${AGENT_USER}" -g "${AGENT_USER}" \
   "${AGENT_HOME}/workspace" \
   "${AGENT_HOME}/.config/himalaya"
 
@@ -142,35 +150,60 @@ message.send.backend.auth.type = "password"
 message.send.backend.auth.command = "pass show email/secondary"
 EOF
   chown "${AGENT_USER}:${AGENT_USER}" "${HIMALAYA_CFG}"
-  chmod 0600 "${HIMALAYA_CFG}"
+  chmod 0660 "${HIMALAYA_CFG}"
 fi
 
 # Set up an isolated Python virtual environment for the agent
 su - "${AGENT_USER}" -c "python3 -m venv ${AGENT_HOME}/venv && ${AGENT_HOME}/venv/bin/pip install --upgrade pip"
 
-echo "[5/7] Hardening system security and locking down privileges..."
+echo "[5/7] Hardening system security and granting admin access to ${AGENT_HOME}..."
 apt-get install -y --no-install-recommends \
   ufw \
   fail2ban \
   unattended-upgrades \
   apt-listchanges
 
-# 1. Restrict home directory permissions so other non-root users cannot inspect agent files
-chmod 0700 "${AGENT_HOME}"
+# 1. Detect or create the personal admin user (non-root, non-agent)
+ADMIN_USER="${SUDO_USER:-}"
+if [[ -z "${ADMIN_USER}" || "${ADMIN_USER}" == "root" || "${ADMIN_USER}" == "${AGENT_USER}" ]]; then
+  ADMIN_USER="$(awk -F: '$3 >= 1000 && $1 != "nobody" && $1 != "'"${AGENT_USER}"'" {print $1; exit}' /etc/passwd || true)"
+fi
 
-# 2. Restrict 'su' usage so 'agent' cannot attempt to switch to root
+if [[ -z "${ADMIN_USER}" ]]; then
+  echo "No personal admin user found."
+  read -r -p "Enter a username to create as your personal admin account: " ADMIN_USER
+  useradd -m -s /bin/bash -G sudo "${ADMIN_USER}"
+  echo "Set a password for '${ADMIN_USER}' (used for desktop login and sudo):"
+  passwd "${ADMIN_USER}"
+else
+  usermod -aG sudo "${ADMIN_USER}"
+fi
+
+# 2. Add admin user to the 'agent' group and set setgid + default ACLs on /home/agent
+usermod -aG "${AGENT_USER}" "${ADMIN_USER}"
+chmod 2770 "${AGENT_HOME}"
+setfacl -R -m "g:${AGENT_USER}:rwX" "${AGENT_HOME}"
+setfacl -R -d -m "g:${AGENT_USER}:rwX" "${AGENT_HOME}"
+
+# Keep ~/.gnupg strictly 0700 owned by agent if it exists (required by GPG)
+if [[ -d "${AGENT_HOME}/.gnupg" ]]; then
+  chmod 0700 "${AGENT_HOME}/.gnupg"
+  setfacl -b "${AGENT_HOME}/.gnupg" || true
+fi
+
+# 3. Restrict 'su' usage so 'agent' cannot attempt to switch to root
 if grep -q "^# auth required pam_wheel.so" /etc/pam.d/su; then
   sed -i 's/^# auth required pam_wheel.so/auth required pam_wheel.so group=sudo/' /etc/pam.d/su
 fi
 
-# 3. Configure Firewall (Deny all incoming, allow outgoing)
+# 4. Configure Firewall (Deny all incoming, allow outgoing)
 ufw default deny incoming
 ufw default allow outgoing
 # Uncomment the line below if you administer this laptop remotely over SSH:
 # ufw limit 22/tcp comment 'Rate-limited SSH'
 ufw --force enable
 
-# 4. Harden SSH if openssh-server is installed
+# 5. Harden SSH if openssh-server is installed
 if [[ -f /etc/ssh/sshd_config ]]; then
   cat <<'EOF' > /etc/ssh/sshd_config.d/99-agent-hardening.conf
 PermitRootLogin no
@@ -194,8 +227,9 @@ apt-get clean
 echo "================================================================="
 echo "Setup complete."
 echo " - User '${AGENT_USER}' created with NO sudo/admin privileges."
+echo " - Admin user '${ADMIN_USER}' granted sudo + direct r/w access to ${AGENT_HOME}."
 echo " - Python venv ready at: ${AGENT_HOME}/venv"
-echo " - Java (GUI-enabled JVM): $(java -version 2>&1 | head -n 1)"
+echo " - JWM Desktop: ${INSTALL_JWM_DESKTOP} (starts automatically via LightDM on reboot)"
 echo " - Himalaya installed at: /usr/local/bin/himalaya ($(himalaya --version))"
 echo " - Firewall active (all inbound ports blocked)."
 echo "================================================================="
