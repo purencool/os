@@ -11,7 +11,10 @@ export DEBIAN_FRONTEND=noninteractive
 AGENT_USER="agent"
 AGENT_HOME="/home/${AGENT_USER}"
 
-echo "[1/6] Updating system and installing core utilities + sudo..."
+# Set to "true" if you also want JWM (Joe's Window Manager) desktop GUI installed
+INSTALL_JWM_DESKTOP="false"
+
+echo "[1/7] Updating system and installing core utilities + sudo..."
 apt-get update -y
 apt-get upgrade -y
 apt-get install -y --no-install-recommends \
@@ -27,16 +30,31 @@ apt-get install -y --no-install-recommends \
   openssh-client \
   procps
 
-echo "[2/6] Installing AI agent runtime dependencies (Python, build tools)..."
+echo "[2/7] Installing AI agent runtime dependencies (Python, JVM with GUI, build tools)..."
+# default-jdk (non-headless) installs the full JVM with AWT/Swing/X11 GUI libraries
+# xvfb allows the agent to run GUI apps inside a virtual display if headless
 apt-get install -y --no-install-recommends \
   python3 \
   python3-pip \
   python3-venv \
   pipx \
   build-essential \
-  sqlite3
+  sqlite3 \
+  default-jdk \
+  xvfb \
+  fonts-dejavu-core
 
-echo "[3/6] Installing Himalaya CLI email client and pass credential store..."
+if [[ "${INSTALL_JWM_DESKTOP}" == "true" ]]; then
+  echo "[2b/7] Installing lightweight JWM desktop environment..."
+  apt-get install -y --no-install-recommends \
+    xorg \
+    jwm \
+    lightdm \
+    lxterminal
+  systemctl enable lightdm
+fi
+
+echo "[3/7] Installing Himalaya CLI email client and pass credential store..."
 apt-get install -y --no-install-recommends pass
 
 ARCH="$(uname -m)"
@@ -56,7 +74,7 @@ tar -xzf "${TMP_DIR}/himalaya.tgz" -C /usr/local/bin himalaya
 chmod 0755 /usr/local/bin/himalaya
 rm -rf "${TMP_DIR}"
 
-echo "[4/6] Creating unprivileged '${AGENT_USER}' user and Himalaya config..."
+echo "[4/7] Creating unprivileged '${AGENT_USER}' user and Himalaya config..."
 if ! id "${AGENT_USER}" &>/dev/null; then
   useradd -m -s /bin/bash -U "${AGENT_USER}"
   passwd -l "${AGENT_USER}" # Lock password login; access via root/SSH key or 'su - agent'
@@ -130,7 +148,7 @@ fi
 # Set up an isolated Python virtual environment for the agent
 su - "${AGENT_USER}" -c "python3 -m venv ${AGENT_HOME}/venv && ${AGENT_HOME}/venv/bin/pip install --upgrade pip"
 
-echo "[5/6] Hardening system security and locking down privileges..."
+echo "[5/7] Hardening system security and locking down privileges..."
 apt-get install -y --no-install-recommends \
   ufw \
   fail2ban \
@@ -165,11 +183,11 @@ EOF
   systemctl restart ssh || true
 fi
 
-# 5. Enable automatic unattended security updates
+echo "[6/7] Enabling automatic security updates..."
 dpkg-reconfigure -f noninteractive unattended-upgrades
 systemctl enable --now fail2ban
 
-echo "[6/6] Cleaning up package cache..."
+echo "[7/7] Cleaning up package cache..."
 apt-get autoremove -y
 apt-get clean
 
@@ -177,7 +195,7 @@ echo "================================================================="
 echo "Setup complete."
 echo " - User '${AGENT_USER}' created with NO sudo/admin privileges."
 echo " - Python venv ready at: ${AGENT_HOME}/venv"
+echo " - Java (GUI-enabled JVM): $(java -version 2>&1 | head -n 1)"
 echo " - Himalaya installed at: /usr/local/bin/himalaya ($(himalaya --version))"
-echo " - Multi-account template: ${HIMALAYA_CFG}"
 echo " - Firewall active (all inbound ports blocked)."
 echo "================================================================="
