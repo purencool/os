@@ -15,7 +15,7 @@ else
   exit 1
 fi
 
-echo "[1/6] Installing dark GTK theme, icons, fonts, file manager, and battery tray tools..."
+echo "[1/7] Installing dark GTK theme, icons, fonts, file manager, launcher, and battery tools..."
 ${SUDO_CMD} apt-get update -y
 ${SUDO_CMD} apt-get install -y --no-install-recommends \
   arc-theme \
@@ -23,11 +23,12 @@ ${SUDO_CMD} apt-get install -y --no-install-recommends \
   fonts-jetbrains-mono \
   fonts-dejavu-core \
   pcmanfm \
+  rofi \
   cbatticon \
   acpi \
   python3
 
-echo "[2/6] Styling LightDM login screen to match dark theme..."
+echo "[2/7] Styling LightDM login screen to match dark theme..."
 if [[ -f /etc/lightdm/lightdm-gtk-greeter.conf ]]; then
   ${SUDO_CMD} cp /etc/lightdm/lightdm-gtk-greeter.conf "/etc/lightdm/lightdm-gtk-greeter.conf.bak.$(date +%Y%m%d%H%M%S)"
 fi
@@ -43,7 +44,7 @@ indicators=~host;~spacer;~clock;~spacer;~session;~power
 clock-format=%a %d %b  %H:%M
 EOF
 
-echo "[3/6] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
+echo "[3/7] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
 mkdir -p "${TARGET_HOME}/.config/gtk-3.0"
 
 cat <<'EOF' > "${TARGET_HOME}/.gtkrc-2.0"
@@ -60,7 +61,7 @@ gtk-font-name=DejaVu Sans 10
 gtk-application-prefer-dark-theme=1
 EOF
 
-echo "[4/6] Styling LXTerminal with dark palette and JetBrains Mono..."
+echo "[4/7] Styling LXTerminal with dark palette and JetBrains Mono..."
 mkdir -p "${TARGET_HOME}/.config/lxterminal"
 
 cat <<'EOF' > "${TARGET_HOME}/.config/lxterminal/lxterminal.conf"
@@ -103,7 +104,100 @@ disablealt=false
 disableconfirm=false
 EOF
 
-echo "[5/6] Building dark JWM theme, panel buttons, battery tray, and hotkeys (~/.jwmrc)..."
+echo "[5/7] Configuring centered Rofi application launcher..."
+mkdir -p "${TARGET_HOME}/.config/rofi"
+
+cat <<'EOF' > "${TARGET_HOME}/.config/rofi/config.rasi"
+configuration {
+    modi: "drun,run";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    display-drun: "Apps";
+    display-run: "Run";
+    drun-display-format: "{name}";
+    font: "JetBrains Mono 12";
+}
+
+* {
+    bg: #1e1e2e;
+    bg-alt: #181825;
+    fg: #cdd6f4;
+    accent: #89b4fa;
+    border-col: #45475a;
+    background-color: @bg;
+    text-color: @fg;
+}
+
+window {
+    location: center;
+    anchor: center;
+    width: 65%;
+    height: 60%;
+    border: 2px;
+    border-color: @accent;
+    background-color: @bg;
+    padding: 20px;
+}
+
+mainbox {
+    spacing: 16px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    background-color: @bg-alt;
+    border: 1px;
+    border-color: @border-col;
+    padding: 12px 16px;
+    spacing: 12px;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    background-color: inherit;
+    text-color: @accent;
+}
+
+entry {
+    background-color: inherit;
+    placeholder: "Type to search applications...";
+    placeholder-color: #6c7086;
+}
+
+listview {
+    columns: 3;
+    lines: 6;
+    spacing: 12px;
+    cycle: true;
+    dynamic: true;
+    layout: vertical;
+}
+
+element {
+    orientation: vertical;
+    padding: 16px 10px;
+    spacing: 8px;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: #11111b;
+}
+
+element-icon {
+    size: 48px;
+    horizontal-align: 0.5;
+    background-color: inherit;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    background-color: inherit;
+    text-color: inherit;
+}
+EOF
+
+echo "[6/7] Building dark JWM theme, panel buttons, battery tray, and hotkeys (~/.jwmrc)..."
 if [[ -f "${TARGET_HOME}/.jwmrc" ]]; then
   cp "${TARGET_HOME}/.jwmrc" "${TARGET_HOME}/.jwmrc.bak.$(date +%Y%m%d%H%M%S)"
 fi
@@ -224,7 +318,7 @@ theme_block = """
     <!-- Custom Hotkeys (4 = Super/Windows key, A = Alt, S = Shift) -->
     <Key mask="4" key="Return">exec:lxterminal</Key>
     <Key mask="4" key="e">exec:pcmanfm</Key>
-    <Key mask="4" key="space">root:1</Key>
+    <Key mask="4" key="space">exec:rofi -show drun</Key>
     <Key mask="4" key="q">close</Key>
     <Key mask="4" key="m">maximize</Key>
     <Key mask="4" key="f">fullscreen</Key>
@@ -248,10 +342,11 @@ if [[ "${EUID}" -eq 0 ]]; then
     "${TARGET_HOME}/.jwmrc" \
     "${TARGET_HOME}/.gtkrc-2.0" \
     "${TARGET_HOME}/.config/gtk-3.0" \
-    "${TARGET_HOME}/.config/lxterminal"
+    "${TARGET_HOME}/.config/lxterminal" \
+    "${TARGET_HOME}/.config/rofi"
 fi
 
-echo "[6/6] Validating JWM configuration and reloading..."
+echo "[7/7] Validating JWM configuration and reloading..."
 if [[ "${EUID}" -eq 0 ]]; then
   su - "${TARGET_USER}" -c "jwm -p"
 else
@@ -264,8 +359,8 @@ fi
 
 echo "================================================================="
 echo "Theme applied successfully for '${TARGET_USER}'!"
+echo " - Super + Space: Centered Rofi application launcher (65% x 60%)"
 echo " - Panel Buttons: Apps | Term | Files (pcmanfm)"
 echo " - LightDM Greeter: Arc-Dark / Papirus-Dark on #1e1e2e background"
-echo " - Battery Tray: cbatticon active in JWM Dock (hover for %, click for details)"
-echo " - Hotkeys active (Super+Enter, Super+E, Super+Space, Super+Left/Right, etc.)"
+echo " - Battery Tray: cbatticon active in JWM Dock"
 echo "================================================================="
