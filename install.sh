@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -42,14 +41,52 @@ apt-get install -y --no-install-recommends \
   sqlite3
 
 if [[ "${INSTALL_JWM_DESKTOP}" == "true" ]]; then
-  echo "[2b/7] Installing lightweight JWM desktop environment..."
+  echo "[2b/7] Installing lightweight JWM desktop environment and Firefox ESR..."
   apt-get install -y --no-install-recommends \
     xorg \
     jwm \
     lightdm \
     lightdm-gtk-greeter \
     lxterminal \
+    firefox-esr \
     fonts-dejavu-core
+
+  # Strip telemetry, Pocket, sponsored tiles, and first-run promos from Firefox ESR
+  install -d -m 0755 /etc/firefox-esr/policies
+  cat <<'EOF' > /etc/firefox-esr/policies/policies.json
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableFirefoxAccounts": true,
+    "DisableProfileImport": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "SponsoredPocket": false,
+      "Snippets": false
+    },
+    "Preferences": {
+      "layout.css.prefers-color-scheme.content-override": {
+        "Value": 0,
+        "Status": "default"
+      },
+      "browser.tabs.warnOnClose": {
+        "Value": false,
+        "Status": "default"
+      }
+    }
+  }
+}
+EOF
 
   # Ensure LightDM defaults to the JWM session upon login
   install -d -m 0755 /etc/lightdm/lightdm.conf.d
@@ -229,7 +266,7 @@ echo "Setup complete."
 echo " - User '${AGENT_USER}' created with NO sudo/admin privileges."
 echo " - Admin user '${ADMIN_USER}' granted sudo + direct r/w access to ${AGENT_HOME}."
 echo " - Python venv ready at: ${AGENT_HOME}/venv"
-echo " - JWM Desktop: ${INSTALL_JWM_DESKTOP} (starts automatically via LightDM on reboot)"
+echo " - JWM Desktop + Firefox ESR: ${INSTALL_JWM_DESKTOP} (starts via LightDM on reboot)"
 echo " - Himalaya installed at: /usr/local/bin/himalaya ($(himalaya --version))"
 echo " - Firewall active (all inbound ports blocked)."
 echo "================================================================="
