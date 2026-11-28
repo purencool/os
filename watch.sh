@@ -2,14 +2,15 @@
 set -euo pipefail
 
 AGENT_HOME="/home/agent"
-CONFIG_FILE="${AGENT_HOME}/config.json"
+APP_DIR="${AGENT_HOME}/agent"
+CONFIG_FILE="${APP_DIR}/config.json"
 
-NEXT_DIR="${AGENT_HOME}/next"
-WORKING_DIR="${AGENT_HOME}/working"
+NEXT_DIR="${APP_DIR}/next"
+WORKING_DIR="${APP_DIR}/working"
 STATE_DIR="${WORKING_DIR}/.state"
-REVIEW_DIR="${AGENT_HOME}/review"
-ERROR_DIR="${AGENT_HOME}/error"
-LOG_FILE="${AGENT_HOME}/watch.log"
+REVIEW_DIR="${APP_DIR}/review"
+ERROR_DIR="${APP_DIR}/error"
+LOG_FILE="${APP_DIR}/watch.log"
 
 mkdir -p "${NEXT_DIR}" "${WORKING_DIR}" "${STATE_DIR}" "${REVIEW_DIR}" "${ERROR_DIR}"
 
@@ -21,7 +22,7 @@ read_config() {
   if [[ -f "${CONFIG_FILE}" ]] && command -v jq >/dev/null 2>&1; then
     MAX_ATTEMPTS="$(jq -r '.max_attempts // 10' "${CONFIG_FILE}")"
     POLL_INTERVAL="$(jq -r '.poll_interval_seconds // 5' "${CONFIG_FILE}")"
-    TASK_RUNNER="$(jq -r '.task_runner // "/home/agent/run_task.sh"' "${CONFIG_FILE}")"
+    TASK_RUNNER="$(jq -r '.task_runner // "/home/agent/agent/run_task.sh"' "${CONFIG_FILE}")"
     NOTIFY_ENABLED="$(jq -r '.notify_enabled // true' "${CONFIG_FILE}")"
     NOTIFY_ACCOUNT="$(jq -r '.notify_account // "primary"' "${CONFIG_FILE}")"
     NOTIFY_TO="$(jq -r '.notify_to // ""' "${CONFIG_FILE}")"
@@ -29,7 +30,7 @@ read_config() {
   else
     MAX_ATTEMPTS=10
     POLL_INTERVAL=5
-    TASK_RUNNER="${AGENT_HOME}/run_task.sh"
+    TASK_RUNNER="${APP_DIR}/run_task.sh"
     NOTIFY_ENABLED="false"
     NOTIFY_ACCOUNT="primary"
     NOTIFY_TO=""
@@ -67,7 +68,7 @@ ${from_header}To: ${NOTIFY_TO}
 Subject: ${subject}
 
 Task: ${item_name}
-Destination: ${AGENT_HOME}/${queue}/${item_name}
+Destination: ${APP_DIR}/${queue}/${item_name}
 Attempts: ${attempts} of ${MAX_ATTEMPTS}
 Timestamp: $(date -Is)
 
