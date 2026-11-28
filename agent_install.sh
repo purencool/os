@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -15,74 +16,92 @@ if ! id "${AGENT_USER}" &>/dev/null; then
   exit 1
 fi
 
-# Detect personal admin user (non-root, non-agent) so they retain full access
+if ! command -v setfacl >/dev/null 2>&1; then
+  apt-get update -y && apt-get install -y --no-install-recommends acl
+fi
+
+# Detect your personal login user (e.g., pnc)
 ADMIN_USER="${SUDO_USER:-}"
 if [[ -z "${ADMIN_USER}" || "${ADMIN_USER}" == "root" || "${ADMIN_USER}" == "${AGENT_USER}" ]]; then
   ADMIN_USER="$(awk -F: '$3 >= 1000 && $1 != "nobody" && $1 != "'"${AGENT_USER}"'" {print $1; exit}' /etc/passwd || true)"
 fi
 
 if [[ -z "${ADMIN_USER}" ]]; then
-  echo "Error: Could not detect a personal admin user." >&2
+  echo "Error: Could not detect your personal login user." >&2
   exit 1
 fi
 
-echo "[1/4] Creating workflow directories in ${AGENT_HOME}..."
-AGENT_DIRS=("next" "working" "review" "complete" "error")
+echo "[1/5] Setting ${AGENT_HOME} ownership to ${ADMIN_USER}:${AGENT_USER}..."
+chown "${ADMIN_USER}:${AGENT_USER}" "${AGENT_HOME}"
+chmod 2750 "${AGENT_HOME}"
+setfacl -b "${AGENT_HOME}"
+setfacl -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:r-X" "${AGENT_HOME}"
+setfacl -d -m "u:${ADMIN_USER}:rwX" "${AGENT_HOME}"
 
-for dir in "${AGENT_DIRS[@]}"; do
-  install -d -m 2770 -o "${AGENT_USER}" -g "${AGENT_USER}" "${AGENT_HOME}/${dir}"
-  if command -v setfacl >/dev/null 2>&1; then
-    setfacl -R -m "g:${AGENT_USER}:rwX" "${AGENT_HOME}/${dir}"
-    setfacl -R -d -m "g:${AGENT_USER}:rwX" "${AGENT_HOME}/${dir}"
+# Keep application workspace, venv, and Himalaya config visible/usable by both users
+for app_dir in "${AGENT_HOME}/workspace" "${AGENT_HOME}/venv" "${AGENT_HOME}/.config" "${AGENT_HOME}/.config/himalaya"; do
+  if [[ -d "${app_dir}" ]]; then
+    chown -R "${ADMIN_USER}:${AGENT_USER}" "${app_dir}"
+    chmod -R g+rwX "${app_dir}"
+    setfacl -R -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${app_dir}"
+    setfacl -R -d -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${app_dir}"
   fi
 done
 
-# Internal state/log directory inside working for attempt tracking
-install -d -m 2770 -o "${AGENT_USER}" -g "${AGENT_USER}" "${AGENT_HOME}/working/.state"
-
-# Create 'backlog' owned strictly by the human admin user so 'agent' cannot see or access it
-install -d -m 0700 -o "${ADMIN_USER}" -g "${ADMIN_USER}" "${AGENT_HOME}/backlog"
-if command -v setfacl >/dev/null 2>&1; then
-  setfacl -b "${AGENT_HOME}/backlog" || true
+# GPG strictly requires ~/.gnupg to remain owned by 'agent' (0700) to avoid unsafe ownership errors
+if [[ -d "${AGENT_HOME}/.gnupg" ]]; then
+  chown -R "${AGENT_USER}:${AGENT_USER}" "${AGENT_HOME}/.gnupg"
+  chmod 0700 "${AGENT_HOME}/.gnupg"
+  setfacl -b "${AGENT_HOME}/.gnupg" || true
 fi
 
-echo "[2/4] Creating ${AGENT_HOME}/config.json..."
+echo "[2/5] Creating workflow directories (${ADMIN_USER}:${AGENT_USER}, backlog hidden from '${AGENT_USER}')..."
+AGENT_DIRS=("next" "working" "review" "complete" "error")
+for dir in "${AGENT_DIRS[@]}"; do
+  install -d -m 2770 -o "${ADMIN_USER}" -g "${AGENT_USER}" "${AGENT_HOME}/${dir}"
+  setfacl -b "${AGENT_HOME}/${dir}"
+  setfacl -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${AGENT_HOME}/${dir}"
+  setfacl -d -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${AGENT_HOME}/${dir}"
+done
+
+install -d -m 2770 -o "${ADMIN_USER}" -g "${AGENT_USER}" "${AGENT_HOME}/working/.state"
+setfacl -b "${AGENT_HOME}/working/.state"
+setfacl -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${AGENT_HOME}/working/.state"
+setfacl -d -m "u:${ADMIN_USER}:rwX,g:${AGENT_USER}:rwX" "${AGENT_HOME}/working/.state"
+
+# backlog: owned strictly by ${ADMIN_USER}:${ADMIN_USER} (0700) -> completely hidden from 'agent'
+install -d -m 0700 -o "${ADMIN_USER}" -g "${ADMIN_USER}" "${AGENT_HOME}/backlog"
+setfacl -b "${AGENT_HOME}/backlog"
+
+echo "[3/5] Installing config.json and run_task.sh as ${ADMIN_USER}:${AGENT_USER}..."
 CONFIG_FILE="${AGENT_HOME}/config.json"
 if [[ ! -f "${CONFIG_FILE}" ]]; then
   cat <<'EOF' > "${CONFIG_FILE}"
 {
   "max_attempts": 10,
   "poll_interval_seconds": 5,
-  "task_runner": "/home/agent/run_task.sh"
+  "task_runner": "/home/agent/run_task.sh",
+  "notify_enabled": true,
+  "notify_account": "primary",
+  "notify_from": "primary@example.com",
+  "notify_to": "you@example.com"
 }
 EOF
-  chown "${AGENT_USER}:${AGENT_USER}" "${CONFIG_FILE}"
-  chmod 0660 "${CONFIG_FILE}"
 fi
+chown "${ADMIN_USER}:${AGENT_USER}" "${CONFIG_FILE}"
+chmod 0640 "${CONFIG_FILE}"
+setfacl -b "${CONFIG_FILE}"
 
-echo "[3/4] Creating default task runner hook (${AGENT_HOME}/run_task.sh)..."
 RUNNER_FILE="${AGENT_HOME}/run_task.sh"
 if [[ ! -f "${RUNNER_FILE}" ]]; then
   cat <<'EOF' > "${RUNNER_FILE}"
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Arguments passed by watch.sh:
-#   $1 = Full path to the task file or directory inside /home/agent/working
-#   $2 = Current attempt number (1..max_attempts)
 TASK_PATH="$1"
 ATTEMPT="$2"
 
 echo "[$(date -Is)] Processing '${TASK_PATH}' (attempt ${ATTEMPT})..."
-
-# ---------------------------------------------------------------------------
-# REPLACE THIS SECTION WITH YOUR AI AGENT / PYTHON / CLI INVOCATION
-# Example:
-#   /home/agent/venv/bin/python /home/agent/workspace/agent.py --task "${TASK_PATH}"
-#
-# Exit 0 on success -> watch.sh moves the task + result to /home/agent/review
-# Exit non-zero on failure -> watch.sh increments attempt count (max 10 -> /home/agent/error)
-# ---------------------------------------------------------------------------
 
 if [[ -d "${TASK_PATH}" ]]; then
   printf "Completed at %s on attempt %s\n" "$(date -Is)" "${ATTEMPT}" > "${TASK_PATH}/RESULT.txt"
@@ -92,23 +111,62 @@ fi
 
 exit 0
 EOF
-  chown "${AGENT_USER}:${AGENT_USER}" "${RUNNER_FILE}"
-  chmod 0770 "${RUNNER_FILE}"
+fi
+chown "${ADMIN_USER}:${AGENT_USER}" "${RUNNER_FILE}"
+chmod 0750 "${RUNNER_FILE}"
+setfacl -b "${RUNNER_FILE}"
+
+echo "[4/5] Installing watch.sh as ${ADMIN_USER}:${AGENT_USER}..."
+if [[ -f "${SCRIPT_DIR}/watch.sh" ]]; then
+  install -m 0750 -o "${ADMIN_USER}" -g "${AGENT_USER}" "${SCRIPT_DIR}/watch.sh" "${AGENT_HOME}/watch.sh"
+  setfacl -b "${AGENT_HOME}/watch.sh"
+else
+  echo "Error: watch.sh not found alongside agent_install.sh in ${SCRIPT_DIR}." >&2
+  exit 1
 fi
 
-echo "[4/4] Installing watch.sh into ${AGENT_HOME}/watch.sh..."
-if [[ -f "${SCRIPT_DIR}/watch.sh" ]]; then
-  install -m 0770 -o "${AGENT_USER}" -g "${AGENT_USER}" "${SCRIPT_DIR}/watch.sh" "${AGENT_HOME}/watch.sh"
-else
-  echo "Note: Place watch.sh in ${AGENT_HOME}/watch.sh and run: chmod 0770 ${AGENT_HOME}/watch.sh"
-fi
+touch "${AGENT_HOME}/watch.log"
+chown "${ADMIN_USER}:${AGENT_USER}" "${AGENT_HOME}/watch.log"
+chmod 0660 "${AGENT_HOME}/watch.log"
+setfacl -b "${AGENT_HOME}/watch.log"
+
+echo "[5/5] Enabling systemd service (agent-watch.service)..."
+cat <<'EOF' > /etc/systemd/system/agent-watch.service
+[Unit]
+Description=AI Agent Task Watcher Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+WorkingDirectory=/home/agent
+Environment="HOME=/home/agent"
+Environment="PATH=/home/agent/venv/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/home/agent/watch.sh
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/home/agent
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now agent-watch.service
 
 echo "================================================================="
-echo "Agent workflow directories ready in ${AGENT_HOME}:"
-echo " - backlog  (0700 ${ADMIN_USER} only - hidden from '${AGENT_USER}')"
-echo " - next     (queue for incoming tasks)"
-echo " - working  (active execution + .state attempt tracking)"
-echo " - review   (completed outputs awaiting human inspection)"
-echo " - complete (archive after human approval)"
-echo " - error    (failed tasks after matching max_attempts in config.json)"
+echo "Permissions & watcher configured:"
+echo " - ${AGENT_HOME} owned by ${ADMIN_USER}:${AGENT_USER} (hidden from other users)"
+echo " - backlog/ owned by ${ADMIN_USER}:${ADMIN_USER} (0700 - hidden from '${AGENT_USER}')"
+echo " - Active queues owned by ${ADMIN_USER}:${AGENT_USER} (2770)"
 echo "================================================================="
