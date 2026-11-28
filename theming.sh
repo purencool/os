@@ -15,36 +15,23 @@ else
   exit 1
 fi
 
-echo "[1/7] Installing dark GTK theme, icons, fonts, file manager, launcher, and battery tools..."
+echo "[1/7] Installing Wayland UI tools, dark GTK theme, icons, and fonts..."
 ${SUDO_CMD} apt-get update -y
 ${SUDO_CMD} apt-get install -y --no-install-recommends \
+  labwc \
+  waybar \
+  foot \
+  fuzzel \
+  swaybg \
+  pcmanfm \
+  firefox-esr \
   arc-theme \
   papirus-icon-theme \
   fonts-jetbrains-mono \
   fonts-dejavu-core \
-  pcmanfm \
-  rofi \
-  cbatticon \
-  acpi \
-  python3
+  acpi
 
-echo "[2/7] Styling LightDM login screen to match dark theme..."
-if [[ -f /etc/lightdm/lightdm-gtk-greeter.conf ]]; then
-  ${SUDO_CMD} cp /etc/lightdm/lightdm-gtk-greeter.conf "/etc/lightdm/lightdm-gtk-greeter.conf.bak.$(date +%Y%m%d%H%M%S)"
-fi
-
-${SUDO_CMD} tee /etc/lightdm/lightdm-gtk-greeter.conf >/dev/null <<'EOF'
-[greeter]
-theme-name=Arc-Dark
-icon-theme-name=Papirus-Dark
-font-name=DejaVu Sans 10
-background=#1e1e2e
-user-background=false
-indicators=~host;~spacer;~clock;~spacer;~session;~power
-clock-format=%a %d %b  %H:%M
-EOF
-
-echo "[3/7] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
+echo "[2/7] Configuring GTK 2 & GTK 3 dark mode for '${TARGET_USER}'..."
 mkdir -p "${TARGET_HOME}/.config/gtk-3.0"
 
 cat <<'EOF' > "${TARGET_HOME}/.gtkrc-2.0"
@@ -61,306 +48,308 @@ gtk-font-name=DejaVu Sans 10
 gtk-application-prefer-dark-theme=1
 EOF
 
-echo "[4/7] Styling LXTerminal with dark palette and JetBrains Mono..."
-mkdir -p "${TARGET_HOME}/.config/lxterminal"
+echo "[3/7] Styling Foot Wayland terminal with dark palette and JetBrains Mono..."
+mkdir -p "${TARGET_HOME}/.config/foot"
 
-cat <<'EOF' > "${TARGET_HOME}/.config/lxterminal/lxterminal.conf"
-[general]
-fontname=JetBrains Mono 11
-selchars=-A-Za-z0-9,./?%&#:_
-scrollback=5000
-bgcolor=rgb(30,30,46)
-fgcolor=rgb(205,214,244)
-palette_color_0=rgb(69,71,90)
-palette_color_1=rgb(243,139,168)
-palette_color_2=rgb(166,227,161)
-palette_color_3=rgb(249,226,175)
-palette_color_4=rgb(137,180,250)
-palette_color_5=rgb(245,194,231)
-palette_color_6=rgb(148,226,213)
-palette_color_7=rgb(186,194,222)
-palette_color_8=rgb(88,91,112)
-palette_color_9=rgb(243,139,168)
-palette_color_10=rgb(166,227,161)
-palette_color_11=rgb(249,226,175)
-palette_color_12=rgb(137,180,250)
-palette_color_13=rgb(245,194,231)
-palette_color_14=rgb(148,226,213)
-palette_color_15=rgb(166,173,200)
-color_preset=Custom
-disallowbold=false
-cursorblinks=true
-cursorunderline=false
-audiblebell=false
-tabpos=top
-geometry_columns=100
-geometry_rows=30
-hidescrollbar=false
-hidemenubar=false
-hideclosebutton=false
-hidepointer=false
-disablef10=false
-disablealt=false
-disableconfirm=false
+cat <<'EOF' > "${TARGET_HOME}/.config/foot/foot.ini"
+font=JetBrains Mono:size=11
+pad=10x10
+
+[scrollback]
+lines=5000
+
+[cursor]
+style=block
+blink=yes
+
+[colors]
+background=1e1e2e
+foreground=cdd6f4
+regular0=45475a
+regular1=f38ba8
+regular2=a6e3a1
+regular3=f9e2af
+regular4=89b4fa
+regular5=f5c2e7
+regular6=94e2d5
+regular7=bac2de
+bright0=585b70
+bright1=f38ba8
+bright2=a6e3a1
+bright3=f9e2af
+bright4=89b4fa
+bright5=f5c2e7
+bright6=94e2d5
+bright7=a6adc8
+selection-foreground=11111b
+selection-background=89b4fa
 EOF
 
-echo "[5/7] Configuring centered Rofi application launcher..."
-mkdir -p "${TARGET_HOME}/.config/rofi"
+echo "[4/7] Configuring centered Fuzzel Wayland application launcher..."
+mkdir -p "${TARGET_HOME}/.config/fuzzel"
 
-cat <<'EOF' > "${TARGET_HOME}/.config/rofi/config.rasi"
-configuration {
-    modi: "drun,run";
-    show-icons: true;
-    icon-theme: "Papirus-Dark";
-    display-drun: "Apps";
-    display-run: "Run";
-    drun-display-format: "{name}";
-    font: "JetBrains Mono 12";
+cat <<'EOF' > "${TARGET_HOME}/.config/fuzzel/fuzzel.ini"
+[main]
+font=JetBrains Mono:size=12
+prompt="Apps > "
+icon-theme=Papirus-Dark
+icons-enabled=yes
+lines=12
+width=45
+horizontal-pad=24
+vertical-pad=16
+inner-pad=10
+
+[colors]
+background=1e1e2ef2
+text=cdd6f4ff
+prompt=89b4faff
+input=cdd6f4ff
+match=89b4faff
+selection=89b4faff
+selection-text=11111bff
+selection-match=11111bff
+border=89b4faff
+
+[border]
+width=2
+radius=0
+EOF
+
+echo "[5/7] Configuring Waybar bottom taskbar (Apps | Term | Files | Web, Taskbar, Battery %, Clock)..."
+mkdir -p "${TARGET_HOME}/.config/waybar"
+
+cat <<'EOF' > "${TARGET_HOME}/.config/waybar/config.jsonc"
+{
+  "layer": "top",
+  "position": "bottom",
+  "height": 30,
+  "spacing": 4,
+  "modules-left": [
+    "custom/apps",
+    "custom/term",
+    "custom/files",
+    "custom/web",
+    "wlr/taskbar"
+  ],
+  "modules-right": [
+    "battery",
+    "clock"
+  ],
+  "custom/apps": {
+    "format": " Apps ",
+    "tooltip": false,
+    "on-click": "fuzzel"
+  },
+  "custom/term": {
+    "format": " Term ",
+    "tooltip": false,
+    "on-click": "foot"
+  },
+  "custom/files": {
+    "format": " Files ",
+    "tooltip": false,
+    "on-click": "pcmanfm"
+  },
+  "custom/web": {
+    "format": " Web ",
+    "tooltip": false,
+    "on-click": "firefox-esr"
+  },
+  "wlr/taskbar": {
+    "format": "{icon} {title:.24}",
+    "icon-size": 16,
+    "icon-theme": "Papirus-Dark",
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
+  },
+  "battery": {
+    "interval": 30,
+    "states": {
+      "warning": 25,
+      "critical": 12
+    },
+    "format": "BAT {capacity}%",
+    "format-charging": "CHG {capacity}%",
+    "format-plugged": "AC {capacity}%",
+    "tooltip-format": "{timeTo} ({power}W)",
+    "on-click": "foot -e sh -c 'acpi -V; read -n 1'"
+  },
+  "clock": {
+    "format": "{:%a %d %b  %H:%M}",
+    "tooltip-format": "<tt>{calendar}</tt>",
+    "on-click": "foot -e sh -c 'cal -3; read -n 1'"
+  }
 }
+EOF
 
+cat <<'EOF' > "${TARGET_HOME}/.config/waybar/style.css"
 * {
-    bg: #1e1e2e;
-    bg-alt: #181825;
-    fg: #cdd6f4;
-    accent: #89b4fa;
-    border-col: #45475a;
-    background-color: @bg;
-    text-color: @fg;
+  border: none;
+  border-radius: 0;
+  font-family: "DejaVu Sans", "JetBrains Mono", sans-serif;
+  font-size: 13px;
+  min-height: 0;
 }
 
-window {
-    location: center;
-    anchor: center;
-    width: 65%;
-    height: 60%;
-    border: 2px;
-    border-color: @accent;
-    background-color: @bg;
-    padding: 20px;
+window#waybar {
+  background-color: #181825;
+  color: #cdd6f4;
+  border-top: 1px solid #313244;
 }
 
-mainbox {
-    spacing: 16px;
-    children: [ inputbar, listview ];
+#custom-apps,
+#custom-term,
+#custom-files,
+#custom-web {
+  background-color: #1e1e2e;
+  color: #cdd6f4;
+  padding: 0 8px;
+  margin: 3px 2px;
+  border: 1px solid #313244;
 }
 
-inputbar {
-    background-color: @bg-alt;
-    border: 1px;
-    border-color: @border-col;
-    padding: 12px 16px;
-    spacing: 12px;
-    children: [ prompt, entry ];
+#custom-apps:hover,
+#custom-term:hover,
+#custom-files:hover,
+#custom-web:hover {
+  background-color: #89b4fa;
+  color: #11111b;
 }
 
-prompt {
-    background-color: inherit;
-    text-color: @accent;
+#taskbar button {
+  background-color: #1e1e2e;
+  color: #bac2de;
+  padding: 0 8px;
+  margin: 3px 2px;
 }
 
-entry {
-    background-color: inherit;
-    placeholder: "Type to search applications...";
-    placeholder-color: #6c7086;
+#taskbar button.active {
+  background-color: #89b4fa;
+  color: #11111b;
+  font-weight: bold;
 }
 
-listview {
-    columns: 3;
-    lines: 6;
-    spacing: 12px;
-    cycle: true;
-    dynamic: true;
-    layout: vertical;
+#battery,
+#clock {
+  background-color: #1e1e2e;
+  color: #cdd6f4;
+  padding: 0 10px;
+  margin: 3px 3px;
+  border: 1px solid #313244;
 }
 
-element {
-    orientation: vertical;
-    padding: 16px 10px;
-    spacing: 8px;
+#battery.charging {
+  color: #a6e3a1;
 }
 
-element selected {
-    background-color: @accent;
-    text-color: #11111b;
+#battery.warning:not(.charging) {
+  color: #f9e2af;
 }
 
-element-icon {
-    size: 48px;
-    horizontal-align: 0.5;
-    background-color: inherit;
-}
-
-element-text {
-    horizontal-align: 0.5;
-    background-color: inherit;
-    text-color: inherit;
+#battery.critical:not(.charging) {
+  background-color: #f38ba8;
+  color: #11111b;
+  font-weight: bold;
 }
 EOF
 
-echo "[6/7] Building dark JWM theme, panel buttons, battery tray, and hotkeys (~/.jwmrc)..."
-if [[ -f "${TARGET_HOME}/.jwmrc" ]]; then
-  cp "${TARGET_HOME}/.jwmrc" "${TARGET_HOME}/.jwmrc.bak.$(date +%Y%m%d%H%M%S)"
-fi
+echo "[6/7] Building dark labwc theme, autostart, and hotkeys (~/.config/labwc)..."
+mkdir -p "${TARGET_HOME}/.config/labwc"
 
-cp /etc/jwm/system.jwmrc "${TARGET_HOME}/.jwmrc"
+cat <<'EOF' > "${TARGET_HOME}/.config/labwc/environment"
+MOZ_ENABLE_WAYLAND=1
+GDK_BACKEND=wayland
+QT_QPA_PLATFORM=wayland
+XCURSOR_SIZE=24
+EOF
 
-TARGET_JWMRC="${TARGET_HOME}/.jwmrc" python3 - <<'EOF'
-import os
-import re
-from pathlib import Path
+cat <<'EOF' > "${TARGET_HOME}/.config/labwc/autostart"
+swaybg -c '#1e1e2e' >/dev/null 2>&1 &
+pkill -x waybar 2>/dev/null || true
+waybar >/dev/null 2>&1 &
+EOF
 
-cfg_path = Path(os.environ["TARGET_JWMRC"])
-text = cfg_path.read_text()
+cat <<'EOF' > "${TARGET_HOME}/.config/labwc/themerc"
+border.width: 2
+padding.height: 24
+window.active.border.color: #89b4fa
+window.inactive.border.color: #313244
+window.active.title.bg.color: #89b4fa
+window.active.label.text.color: #11111b
+window.inactive.title.bg.color: #181825
+window.inactive.label.text.color: #cdd6f4
+window.active.button.unpressed.image.color: #11111b
+window.inactive.button.unpressed.image.color: #cdd6f4
+menu.items.bg.color: #1e1e2e
+menu.items.text.color: #cdd6f4
+menu.items.active.bg.color: #89b4fa
+menu.items.active.text.color: #11111b
+menu.border.color: #45475a
+osd.bg.color: #181825
+osd.border.color: #89b4fa
+osd.label.text.color: #cdd6f4
+EOF
 
-# Remove existing visual style, tray, or background blocks from base system.jwmrc
-for tag in ("WindowStyle", "TrayStyle", "TaskListStyle", "PagerStyle", "MenuStyle", "PopupStyle", "Tray", "Desktops"):
-    text = re.sub(rf"<{tag}\b[^>]*>.*?</{tag}>", "", text, flags=re.DOTALL)
-    text = re.sub(rf"<{tag}\b[^/]*/>", "", text, flags=re.DOTALL)
+cat <<'EOF' > "${TARGET_HOME}/.config/labwc/rc.xml"
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+  </core>
 
-theme_block = """
-    <!-- Autostart Battery Tray Indicator (guarded against duplicates on JWM restart) -->
-    <StartupCommand>pgrep -x cbatticon >/dev/null || cbatticon -u 30 -c "lxterminal -e 'acpi -V; read -n 1'"</StartupCommand>
+  <theme>
+    <name>custom</name>
+    <cornerRadius>0</cornerRadius>
+    <font name="DejaVu Sans" size="10" />
+  </theme>
 
-    <!-- Virtual Desktops & Solid Dark Wallpaper -->
-    <Desktops width="4" height="1">
-        <Background type="solid">#1e1e2e</Background>
-    </Desktops>
+  <desktops number="4" />
 
-    <!-- Bottom Taskbar / Tray -->
-    <Tray x="0" y="-1" height="30" autohide="off" delay="1000">
-        <TrayButton label=" Apps ">root:1</TrayButton>
-        <Spacer width="4"/>
-        <TrayButton label=" Term ">exec:lxterminal</TrayButton>
-        <Spacer width="4"/>
-        <TrayButton label=" Files ">exec:pcmanfm</TrayButton>
-        <Spacer width="6"/>
-        <Pager labeled="true"/>
-        <Spacer width="6"/>
-        <TaskList maxwidth="240"/>
-        <Dock/>
-        <Spacer width="8"/>
-        <Clock format="%a %d %b  %H:%M">
-            <Button mask="123">exec:lxterminal -e "cal -3; read -n 1"</Button>
-        </Clock>
-        <Spacer width="6"/>
-    </Tray>
-
-    <!-- Window Decorations -->
-    <WindowStyle decorations="flat">
-        <Font>DejaVu Sans-10:bold</Font>
-        <Width>3</Width>
-        <Height>24</Height>
-        <Corner>0</Corner>
-        <Foreground>#cdd6f4</Foreground>
-        <Background>#181825</Background>
-        <Outline>#313244</Outline>
-        <Active>
-            <Foreground>#11111b</Foreground>
-            <Background>#89b4fa</Background>
-            <Outline>#89b4fa</Outline>
-        </Active>
-    </WindowStyle>
-
-    <!-- Tray & TaskList Styling -->
-    <TrayStyle decorations="flat">
-        <Font>DejaVu Sans-10</Font>
-        <Background>#181825</Background>
-        <Foreground>#cdd6f4</Foreground>
-        <Outline>#313244</Outline>
-        <Active>
-            <Foreground>#cdd6f4</Foreground>
-            <Background>#313244</Background>
-        </Active>
-    </TrayStyle>
-
-    <TaskListStyle list="all" group="true">
-        <Font>DejaVu Sans-9</Font>
-        <Active>
-            <Foreground>#11111b</Foreground>
-            <Background>#89b4fa</Background>
-        </Active>
-        <Foreground>#bac2de</Foreground>
-        <Background>#1e1e2e</Background>
-    </TaskListStyle>
-
-    <!-- Virtual Desktop Pager Styling -->
-    <PagerStyle>
-        <Outline>#45475a</Outline>
-        <Foreground>#585b70</Foreground>
-        <Background>#181825</Background>
-        <Text>#cdd6f4</Text>
-        <Active>
-            <Foreground>#89b4fa</Foreground>
-            <Background>#313244</Background>
-        </Active>
-    </PagerStyle>
-
-    <!-- Application Menu Styling -->
-    <MenuStyle decorations="flat">
-        <Font>DejaVu Sans-10</Font>
-        <Foreground>#cdd6f4</Foreground>
-        <Background>#1e1e2e</Background>
-        <Outline>#45475a</Outline>
-        <Active>
-            <Foreground>#11111b</Foreground>
-            <Background>#89b4fa</Background>
-        </Active>
-    </MenuStyle>
-
-    <!-- Tooltip Popup Styling -->
-    <PopupStyle>
-        <Font>DejaVu Sans-9</Font>
-        <Foreground>#cdd6f4</Foreground>
-        <Background>#181825</Background>
-        <Outline>#89b4fa</Outline>
-    </PopupStyle>
-
-    <!-- Custom Hotkeys (4 = Super/Windows key, A = Alt, S = Shift) -->
-    <Key mask="4" key="Return">exec:lxterminal</Key>
-    <Key mask="4" key="e">exec:pcmanfm</Key>
-    <Key mask="4" key="space">exec:rofi -show drun</Key>
-    <Key mask="4" key="q">close</Key>
-    <Key mask="4" key="m">maximize</Key>
-    <Key mask="4" key="f">fullscreen</Key>
-    <Key mask="4" key="Left">maxleft</Key>
-    <Key mask="4" key="Right">maxright</Key>
-    <Key mask="A" key="Tab">nextstacked</Key>
-    <Key mask="4" key="1">desktop#1</Key>
-    <Key mask="4" key="2">desktop#2</Key>
-    <Key mask="4" key="3">desktop#3</Key>
-    <Key mask="4" key="4">desktop#4</Key>
-    <Key mask="4S" key="r">restart</Key>
-"""
-
-text = text.replace("</JWM>", theme_block + "\n</JWM>")
-cfg_path.write_text(text)
+  <keyboard>
+    <default />
+    <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="pcmanfm" /></keybind>
+    <keybind key="W-b"><action name="Execute" command="firefox-esr" /></keybind>
+    <keybind key="W-space"><action name="Execute" command="fuzzel" /></keybind>
+    <keybind key="W-q"><action name="Close" /></keybind>
+    <keybind key="W-m"><action name="ToggleMaximize" /></keybind>
+    <keybind key="W-f"><action name="ToggleFullscreen" /></keybind>
+    <keybind key="W-Left"><action name="SnapToEdge" direction="left" /></keybind>
+    <keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
+    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
+    <keybind key="W-1"><action name="GoToDesktop" to="1" /></keybind>
+    <keybind key="W-2"><action name="GoToDesktop" to="2" /></keybind>
+    <keybind key="W-3"><action name="GoToDesktop" to="3" /></keybind>
+    <keybind key="W-4"><action name="GoToDesktop" to="4" /></keybind>
+    <keybind key="W-S-r"><action name="Reconfigure" /></keybind>
+  </keyboard>
+</labwc_config>
 EOF
 
 # Ensure ownership belongs to TARGET_USER if invoked via sudo
 if [[ "${EUID}" -eq 0 ]]; then
   chown -R "${TARGET_USER}:${TARGET_USER}" \
-    "${TARGET_HOME}/.jwmrc" \
     "${TARGET_HOME}/.gtkrc-2.0" \
     "${TARGET_HOME}/.config/gtk-3.0" \
-    "${TARGET_HOME}/.config/lxterminal" \
-    "${TARGET_HOME}/.config/rofi"
+    "${TARGET_HOME}/.config/foot" \
+    "${TARGET_HOME}/.config/fuzzel" \
+    "${TARGET_HOME}/.config/waybar" \
+    "${TARGET_HOME}/.config/labwc"
 fi
 
-echo "[7/7] Validating JWM configuration and reloading..."
-if [[ "${EUID}" -eq 0 ]]; then
-  su - "${TARGET_USER}" -c "jwm -p"
-else
-  jwm -p
-fi
-
-if [[ -n "${DISPLAY:-}" ]]; then
-  jwm -restart || true
+echo "[7/7] Reloading labwc and Waybar if a Wayland session is active..."
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  labwc --reconfigure || true
+  pkill -x waybar 2>/dev/null || true
+  nohup waybar >/dev/null 2>&1 &
 fi
 
 echo "================================================================="
-echo "Theme applied successfully for '${TARGET_USER}'!"
-echo " - Super + Space: Centered Rofi application launcher (65% x 60%)"
-echo " - Panel Buttons: Apps | Term | Files (pcmanfm)"
-echo " - LightDM Greeter: Arc-Dark / Papirus-Dark on #1e1e2e background"
-echo " - Battery Tray: cbatticon active in JWM Dock"
+echo "Wayland theme applied successfully for '${TARGET_USER}'!"
+echo " - Compositor: labwc (#1e1e2e background via swaybg, #89b4fa active border)"
+echo " - Taskbar: Waybar (Apps | Term | Files | Web, Taskbar, Battery %, Clock)"
+echo " - Launcher: Fuzzel (Super + Space) | Terminal: Foot (Super + Enter)"
+echo " - Browser: Firefox ESR (Super + B) | Files: PCManFM (Super + E)"
 echo "================================================================="
