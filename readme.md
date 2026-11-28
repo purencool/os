@@ -58,7 +58,7 @@ chmod +x theme.sh
 
 ---
 
-### 4. JWM Keybindings
+### 4. Keybindings
 
 | Shortcut | Action | Description |
 | :--- | :--- | :--- |
