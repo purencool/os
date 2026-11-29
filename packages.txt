@@ -231,6 +231,7 @@ man-db
 manpages
 mawk
 media-types
+mesa-utils
 mount
 mythes-en-us
 nano
