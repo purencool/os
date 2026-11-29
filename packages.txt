@@ -17,6 +17,9 @@ bsdutils
 busybox
 bzip2
 ca-certificates
+chromium
+clang
+cmake
 console-setup
 coreutils
 cpio
@@ -151,6 +154,7 @@ libfdisk1
 libgcc-s1
 libglib2.0-bin
 libgmp10
+libgtk-3-dev 
 libgsf-bin
 libgssapi-krb5-2
 libhogweed6t64
@@ -196,6 +200,7 @@ libsqlite3-0
 libss2
 libssl3t64
 libstdc++6
+libstdc++-12-dev
 libsystemd-shared
 libsystemd0
 libtext-charwidth-perl
@@ -210,6 +215,7 @@ libuuid1
 libxtables12
 libxxhash0
 libzstd1
+libglu1-mesa
 linux-image-amd64
 linux-sysctl-defaults
 locales
@@ -236,6 +242,7 @@ netbase
 netcat-traditional
 network-manager
 nftables
+ninja-build 
 openssh-client
 openssl-provider-legacy
 orca
@@ -244,7 +251,21 @@ passwd
 pciutils
 perl
 perl-base
+php8.4-cli 
+php8.4-common 
+php8.4-bcmath 
+php8.4-curl 
+php8.4-gd 
+php8.4-intl 
+php8.4-mbstring 
+php8.4-mysql 
+php8.4-pgsql 
+php8.4-redis 
+php8.4-sqlite3 
+php8.4-xml 
+php8.4-zip
 pipewire-audio
+pkg-config
 popularity-contest
 procps
 readline-common
@@ -281,6 +302,7 @@ unzip
 usbutils
 util-linux
 util-linux-extra
+unzip
 vim
 vim-common
 vim-tiny
@@ -291,6 +313,12 @@ wlr-randr
 wtmpdb
 xz-utils
 yelp
+zip
 zenity
 zlib1g
 zstd
+
+
+  
+
+  
