@@ -8,16 +8,20 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REMOVE_FILE="${SCRIPT_DIR}/remove.txt"
+PKG_FILE="${SCRIPT_DIR}/packages.txt"
+
 INSTALL_WAYLAND_DESKTOP="true"
 
-echo "[1/7] Updating system and installing core utilities..."
+echo "[1/8] Updating system and installing core utilities..."
 apt-get update -y
 apt-get upgrade -y
 apt-get install -y --no-install-recommends \
   sudo acl ca-certificates curl wget git gnupg jq tmux \
   unzip openssh-client procps acpi vim
 
-echo "[2/7] Detecting personal admin user and configuring sudo..."
+echo "[2/8] Detecting personal admin user and configuring sudo..."
 ADMIN_USER="${SUDO_USER:-}"
 if [[ -z "${ADMIN_USER}" || "${ADMIN_USER}" == "root" ]]; then
   ADMIN_USER="$(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1; exit}' /etc/passwd || true)"
@@ -38,7 +42,7 @@ grep -Eq '^%sudo\s+' /etc/sudoers || echo '%sudo ALL=(ALL:ALL) ALL' >> /etc/sudo
 ADMIN_HOME="$(getent passwd "${ADMIN_USER}" | cut -d: -f6)"
 
 if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
-  echo "[3/7] Installing GNOME desktop..."
+  echo "[3/8] Installing GNOME desktop..."
 
   # Install the minimal GNOME meta-package.
   # --no-install-recommends would give you a broken desktop;
@@ -95,7 +99,7 @@ EOF
 
   # GNOME Wayland backend hints
   install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
-    "${ADMIN_HOME}/.config"
+    "${ADMIN_HOME}/.config/environment.d"
 
   cat <<'EOF' > "${ADMIN_HOME}/.config/environment.d/90-wayland.conf"
 MOZ_ENABLE_WAYLAND=1
@@ -106,10 +110,25 @@ EOF
   chown -R "${ADMIN_USER}:${ADMIN_USER}" "${ADMIN_HOME}/.config"
 fi
 
-echo "[4/7] Creating workspace directory..."
+echo "[4/8] Installing custom packages and purging unwanted software..."
+if [[ -f "${PKG_FILE}" ]]; then
+  echo "Installing packages from packages.txt..."
+  grep -vE '^\s*#|^\s*$' "${PKG_FILE}" | xargs -r apt-get install -y --ignore-missing
+else
+  echo "Warning: ${PKG_FILE} not found, skipping custom package install."
+fi
+
+if [[ -f "${REMOVE_FILE}" ]]; then
+  echo "Purging packages listed in remove.txt..."
+  grep -vE '^\s*#|^\s*$' "${REMOVE_FILE}" | xargs -r apt-get purge -y --ignore-missing
+else
+  echo "Warning: ${REMOVE_FILE} not found, skipping package removal."
+fi
+
+echo "[5/8] Creating workspace directory..."
 install -d -m 0750 -o "${ADMIN_USER}" -g "${ADMIN_USER}" "${ADMIN_HOME}/workspace"
 
-echo "[5/7] Hardening security and enabling automatic updates..."
+echo "[6/8] Hardening security and enabling automatic updates..."
 apt-get install -y --no-install-recommends \
   ufw fail2ban unattended-upgrades apt-listchanges
 
@@ -137,11 +156,11 @@ fi
 dpkg-reconfigure -f noninteractive unattended-upgrades
 systemctl enable --now fail2ban
 
-echo "[6/7] Cleaning up package cache..."
-apt-get autoremove -y
+echo "[7/8] Cleaning up orphaned packages and cache..."
+apt-get autoremove --purge -y
 apt-get clean
 
-echo "[7/7] Base install complete."
+echo "[8/8] Base install complete."
 echo " - User '${ADMIN_USER}' has sudo and access to GPU/input devices."
 echo " - GNOME + GDM3 enabled."
 echo " - Firewall active (all inbound ports blocked)."
