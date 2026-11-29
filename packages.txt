@@ -73,7 +73,7 @@ gnome-logs
 gnome-maps
 gnome-menus
 gnome-music
-gnome-pomodoro
+gnome-shell-pomodoro
 gnome-remote-desktop
 gnome-session
 gnome-settings-daemon
