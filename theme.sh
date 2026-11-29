@@ -18,4 +18,8 @@ if gsettings list-schemas | grep -q "org.gnome.shell.extensions.user-theme"; the
   gsettings set org.gnome.shell.extensions.user-theme name 'Adwaita-dark'
 fi
 
+# Pomodoro UI
+gnome-extensions enable pomodoro@arun.codito.in
+
+
 echo "Theme applied!"
