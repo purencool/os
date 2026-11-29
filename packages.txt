@@ -296,6 +296,7 @@ tecla
 tmux
 totem
 totem-plugins
+tree
 traceroute
 tzdata
 ucf
