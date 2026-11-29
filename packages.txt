@@ -51,7 +51,6 @@ firmware-intel-graphics
 firmware-iwlwifi
 firmware-realtek
 firmware-sof-signed
-focus-timer
 fonts-cantarell
 gcc-14-base
 gdm3
@@ -74,6 +73,7 @@ gnome-logs
 gnome-maps
 gnome-menus
 gnome-music
+gnome-pomodoro
 gnome-remote-desktop
 gnome-session
 gnome-settings-daemon
