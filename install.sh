@@ -51,16 +51,6 @@ ADMIN_HOME="$(getent passwd "${ADMIN_USER}" | cut -d: -f6)"
 if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
   echo "[3/6] Installing Wayland desktop stack + SDDM..."
 
-  # Purge the greetd/seatd stack from any previous run of this script.
-  # seatd conflicts with systemd-logind and breaks libseat session lookup.
-  systemctl disable --now greetd seatd 2>/dev/null || true
-  apt-get purge -y greetd tuigreet greetd-common seatd 2>/dev/null || true
-  apt-get autoremove -y 2>/dev/null || true
-  rm -f /etc/greetd/config.toml
-  rm -f /etc/pam.d/greetd
-  rm -f /etc/systemd/system/getty@tty1.service
-  systemctl daemon-reload
-
   apt-get install -y --no-install-recommends \
     labwc \
     sddm \
@@ -91,8 +81,6 @@ if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
   fi
 
   # --- Register labwc as a selectable Wayland session ---------------------
-  # SDDM builds its session list from *.desktop files in the Wayland
-  # SessionDir (/usr/share/wayland-sessions).
   install -d -m 0755 /usr/share/wayland-sessions
   cat <<'EOF' > /usr/share/wayland-sessions/labwc.desktop
 [Desktop Entry]
@@ -114,7 +102,6 @@ Numlock=on
 
 [Theme]
 # 'maldives' = flat dark background, no artwork, no icons.
-# If unavailable on your Debian release, change to 'breeze'.
 Current=maldives
 CursorTheme=breeze_cursors
 EnableAvatars=false
@@ -135,7 +122,7 @@ EOF
   systemctl enable sddm.service
   systemctl set-default graphical.target
 
-  # --- Strip Firefox ESR telemetry / promos (unchanged) --------------------
+  # --- Strip Firefox ESR telemetry / promos --------------------------------
   install -d -m 0755 /etc/firefox-esr/policies
   cat <<'EOF' > /etc/firefox-esr/policies/policies.json
 {
@@ -175,10 +162,8 @@ EOF
   # --- Baseline labwc config ----------------------------------------------
   install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
     "${ADMIN_HOME}/.config/labwc" \
-    "${ADMIN_HOME}/.config/waybox_placeholder" 2>/dev/null || true
-  install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
-    "${ADMIN_HOME}/.config/labwc" \
-    "${ADMIN_HOME}/.config/waybar"
+    "${ADMIN_HOME}/.config/waybar" \
+    "${ADMIN_HOME}/.config/fuzzel"
 
   cat <<'EOF' > "${ADMIN_HOME}/.config/labwc/environment"
 MOZ_ENABLE_WAYLAND=1
@@ -228,15 +213,49 @@ EOF
 </labwc_config>
 EOF
 
-  # --- Waybar baseline -----------------------------------------------------
+  # --- Fuzzel dark theme ---------------------------------------------------
+  cat <<'EOF' > "${ADMIN_HOME}/.config/fuzzel/fuzzel.ini"
+[main]
+font=JetBrains Mono 12
+terminal=foot
+prompt="'>> '"
+layer=overlay
+
+[colors]
+background=1e1e2ecc
+text=d9e0eeff
+prompt=89b4fa
+placeholder=9399b2
+input=d9e0ee
+matched=89b4fa
+selection=585b70
+selection-text=89b4fa
+selection-match=89b4fa
+outer-border=585b70
+inner-border=585b70
+
+[window]
+mode=overlay
+width=500
+height=0
+anchor=center
+padding=10,10
+border-radius=8
+
+[terminal]
+command=foot --class=fuzzel
+EOF
+
+  # --- Waybar baseline (top panel) -----------------------------------------
   if [[ ! -f "${ADMIN_HOME}/.config/waybar/config.jsonc" ]]; then
     cat <<'EOF' > "${ADMIN_HOME}/.config/waybar/config.jsonc"
 {
   "layer": "top",
-  "position": "bottom",
-  "height": 30,
+  "position": "top",
+  "height": 28,
   "modules-left": ["custom/apps", "custom/term", "custom/files", "custom/web", "wlr/taskbar"],
-  "modules-right": ["battery", "clock"],
+  "modules-center": ["clock"],
+  "modules-right": ["battery"],
   "custom/apps": { "format": " Apps ", "tooltip": false, "on-click": "fuzzel" },
   "custom/term": { "format": " Term ", "tooltip": false, "on-click": "foot" },
   "custom/files": { "format": " Files ", "tooltip": false, "on-click": "pcmanfm" },
@@ -305,7 +324,7 @@ echo "Setup complete."
 echo " - User '${ADMIN_USER}' configured with sudo + Wayland desktop."
 echo " - Login manager: SDDM (dark, no avatars) -> labwc session"
 echo " - Session file: /usr/share/wayland-sessions/labwc.desktop"
-echo " - Apps: foot, fuzzel, waybar, firefox-esr (de-bloated), pcmanfm"
+echo " - Apps: foot, fuzzel (dark), waybar (top), firefox-esr, pcmanfm"
 echo " - Firewall active (all inbound ports blocked)."
 echo ""
 echo " Reboot now, then pick 'labwc' in the SDDM session menu."
