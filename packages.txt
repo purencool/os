@@ -84,6 +84,7 @@ gnome-software
 gnome-sound-recorder
 gnome-sushi
 gnome-system-monitor
+gnome-themes-extra
 gnome-terminal
 gnome-text-editor
 gnome-tweaks
