@@ -1,0 +1,7 @@
+# Unwanted default apps
+libreoffice*
+thunderbird
+gimp
+transmission*
+cheese
+gnome-games
