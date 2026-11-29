@@ -20,6 +20,8 @@ fi
 
 # Pomodoro UI
 gnome-extensions enable pomodoro@arun.codito.in
+gsettings set org.gnome.pomodoro.preferences enabled-plugins "['sounds', 'actions']"
+
 
 
 echo "Theme applied!"
