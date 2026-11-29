@@ -36,6 +36,7 @@ ${THEME_BLOCK}
     <keybind key="W-space"><action name="Execute" command="fuzzel" /></keybind>
     <keybind key="W-e"><action name="Execute" command="pcmanfm" /></keybind>
     <keybind key="W-b"><action name="Execute" command="firefox-esr" /></keybind>
+    <keybind key="W-k"><action name="Execute" command="labwc-keybindings" /></keybind>
 
     <!-- Window management -->
     <keybind key="W-q"><action name="Close" /></keybind>
@@ -68,18 +69,64 @@ ${THEME_BLOCK}
     <keybind key="W-S-r"><action name="Reconfigure" /></keybind>
     <keybind key="W-S-q"><action name="Exit" prompt="yes" /></keybind>
 
-    <!-- Kitty terminal -->
-    <keybind key="W-Return"><action name="Execute" command="kitty" /></keybind>
-    <keybind key="W-T"><action name="Execute" command="kitty --title='new-tab' &" /></keybind>
-    <keybind key="W-Shift-T"><action name="Execute" command="kitty @ new-tab" /></keybind>
-    <keybind key="W-Tab"><action name="Execute" command="kitty @ next-tab" /></keybind>
-    <keybind key="W-Shift-Tab"><action name="Execute" command="kitty @ prev-tab" /></keybind>
-    <keybind key="W-2"><action name="Execute" command="kitty @ new-window" /></keybind>
-
-
   </keyboard>
 </labwc_config>
 EOF
 
+# Create the labwc-keybindings command
+KB_SCRIPT="${ADMIN_HOME}/.local/bin/oskb"
+install -d -m 0755 "${ADMIN_HOME}/.local/bin"
+
+if [[ -f "${RC}" ]]; then
+  # Extract keybinds from rc.xml, format as a readable list
+  BINDINGS=$(awk '
+    /<keybind key=/ {
+      match($0, /key="([^"]+)"/, k)
+      match($0, /command="([^"]+)"/, c)
+      match($0, /action name="([^"]+)"/, a)
+      if (k[1] != "") {
+        cmd = (c[1] != "") ? c[1] : a[1]
+        printf "  %-18s → %s\n", k[1], cmd
+      }
+    }
+  ' "${RC}")
+else
+  BINDINGS="  (rc.xml not found — run keybindings.sh first)"
+fi
+
+cat > "${KB_SCRIPT}" <<KEYBINDINGS
+#!/usr/bin/env bash
+# Print all labwc keybindings to terminal
+echo "=== Labwc Keybindings ==="
+echo ""
+${BINDINGS}
+echo ""
+echo "  W = Super (Windows) key"
+echo "  S = Shift key"
+echo "  A = Alt key"
+echo ""
+echo "=== Kitty Terminal Shortcuts ==="
+echo ""
+echo "  Ctrl+Shift+T       → New tab"
+echo "  Ctrl+Shift+Tab     → Next tab"
+echo "  Ctrl+Shift+ShiftTab → Previous tab"
+echo "  Ctrl+W             → Close tab"
+echo "  Ctrl+PageUp/PageDown → Switch tabs"
+echo ""
+echo "=== Quick Reference ==="
+echo ""
+echo "  W-space            → Fuzzel launcher"
+echo "  W-Return           → Kitty terminal"
+echo "  W-e                → File manager"
+echo "  W-b                → Firefox"
+echo "  W-q                → Close window"
+echo "  W-S-r              → Reload config"
+echo "  W-S-q              → Exit session"
+KEYBINDINGS
+
+chmod +x "${KB_SCRIPT}"
+
 echo "Keybindings written to ${RC}"
-echo "Press W-S-r in labwc to apply immediately."
+echo "Keybinding list command created: ${KB_SCRIPT}"
+echo "Run 'oskb' to print the list."
+echo "Press W-S-r in labwc to apply keybinds."
