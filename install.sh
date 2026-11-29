@@ -38,53 +38,24 @@ grep -Eq '^%sudo\s+' /etc/sudoers || echo '%sudo ALL=(ALL:ALL) ALL' >> /etc/sudo
 ADMIN_HOME="$(getent passwd "${ADMIN_USER}" | cut -d: -f6)"
 
 if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
-  echo "[3/7] Installing Wayland desktop stack + SDDM..."
+  echo "[3/7] Installing GNOME desktop..."
 
-  apt-get install -y --no-install-recommends \
-    labwc sddm waybar kitty fuzzel swaybg polkitd \
-    libpam-systemd dbus-user-session libgl1-mesa-dri \
-    pcmanfm firefox-esr arc-theme \
-    fonts-jetbrains-mono fonts-dejavu-core \
+  # Install the minimal GNOME meta-package.
+  # --no-install-recommends would give you a broken desktop;
+  # GNOME needs its recommended packages to function.
+  apt-get install -y \
+    gnome \
     wlr-randr
 
-  # GPU + input access
-  for grp in video input render; do
-    if getent group "${grp}" >/dev/null; then
-      usermod -aG "${grp}" "${ADMIN_USER}"
-    fi
-  done
-
-  # Remove any leftover X11 DMs
-  for dm in lightdm gdm3 lxdm; do
+  # Remove any leftover desktop managers that conflict with GDM
+  for dm in lightdm sddm lxdm; do
     if systemctl list-unit-files 2>/dev/null | grep -q "^${dm}"; then
       systemctl disable --now "${dm}" 2>/dev/null || true
     fi
   done
 
-  # Register labwc as a Wayland session so SDDM lists it
-  install -d -m 0755 /usr/share/wayland-sessions
-  cat <<'EOF' > /usr/share/wayland-sessions/labwc.desktop
-[Desktop Entry]
-Name=labwc
-Comment=Lightweight Wayland compositor
-Exec=labwc
-Type=Application
-DesktopNames=labwc
-EOF
-
-  # Tell SDDM where to find Wayland sessions (functional, not cosmetic)
-  install -d -m 0755 /etc/sddm.conf.d
-  cat <<'EOF' > /etc/sddm.conf.d/10-wayland.conf
-[General]
-DisplayServer=x11-user
-
-[Wayland]
-SessionDir=/usr/share/wayland-sessions
-SessionCommand=/usr/share/sddm/scripts/wayland-session
-SessionLogFile=.local/share/sddm/wayland-session.log
-EOF
-
-  systemctl enable sddm.service
+  # Enable GDM3 and graphical target
+  systemctl enable gdm3.service
   systemctl set-default graphical.target
 
   # Firefox ESR policies (system-wide privacy, not theming)
@@ -122,18 +93,17 @@ EOF
 }
 EOF
 
-  # Wayland backend hints so GTK/Qt/Firefox use Wayland instead of XWayland
+  # GNOME Wayland backend hints
   install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
-    "${ADMIN_HOME}/.config/labwc"
+    "${ADMIN_HOME}/.config"
 
-  cat <<'EOF' > "${ADMIN_HOME}/.config/labwc/environment"
+  cat <<'EOF' > "${ADMIN_HOME}/.config/environment.d/90-wayland.conf"
 MOZ_ENABLE_WAYLAND=1
 GDK_BACKEND=wayland
 QT_QPA_PLATFORM=wayland
-XCURSOR_SIZE=24
 EOF
 
-  chown "${ADMIN_USER}:${ADMIN_USER}" "${ADMIN_HOME}/.config/labwc/environment"
+  chown -R "${ADMIN_USER}:${ADMIN_USER}" "${ADMIN_HOME}/.config"
 fi
 
 echo "[4/7] Creating workspace directory..."
@@ -167,25 +137,13 @@ fi
 dpkg-reconfigure -f noninteractive unattended-upgrades
 systemctl enable --now fail2ban
 
-cat <<'EOF' > "${ADMIN_HOME}/.config/labwc/autostart"
-swaybg -c '#1e1e2e' >/dev/null 2>&1 &
-waybar >/dev/null 2>&1 &
-# Example multi-monitor layout — edit connectors to match your hardware
-wlr-randr --output eDP-1 --mode 1920x1080 --primary 2>/dev/null &
-wlr-randr --output HDMI-1 --mode 1920x1080 --right-of eDP-1 2>/dev/null &
-EOF
-
 echo "[6/7] Cleaning up package cache..."
 apt-get autoremove -y
 apt-get clean
 
 echo "[7/7] Base install complete."
 echo " - User '${ADMIN_USER}' has sudo and access to GPU/input devices."
-echo " - SDDM enabled with labwc registered as a Wayland session."
+echo " - GNOME + GDM3 enabled."
 echo " - Firewall active (all inbound ports blocked)."
 echo ""
-echo " Now run as '${ADMIN_USER}':"
-echo "   ./keybindings.sh   # window keybindings"
-echo "   ./theme.sh         # dark theme, panel, launcher colors"
-echo ""
-echo " Then reboot and pick 'labwc' in the SDDM session menu."
+echo " Reboot, then log in with GNOME on Wayland."
