@@ -106,6 +106,7 @@ gvfs-fuse
 gzip
 hostname
 hunspell-en-us
+htop
 hyphen-en-us
 ifupdown
 inetutils-telnet
