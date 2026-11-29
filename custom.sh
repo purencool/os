@@ -13,3 +13,6 @@ fi
 
 # Zed
 curl -f https://zed.dev/install.sh | sh
+
+# Brave
+curl -fsS https://dl.brave.com/install.sh | sh
