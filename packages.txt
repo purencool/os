@@ -195,6 +195,7 @@ libsemanage-common
 libsemanage2
 libsepol2
 libslang2
+libsecret-1-dev
 libsmartcols1
 libsqlite3-0
 libss2
