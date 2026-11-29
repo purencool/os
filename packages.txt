@@ -245,6 +245,7 @@ network-manager
 nftables
 ninja-build 
 openssh-client
+openssh-server 
 openssl-provider-legacy
 orca
 os-prober
