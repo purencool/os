@@ -51,6 +51,7 @@ firmware-intel-graphics
 firmware-iwlwifi
 firmware-realtek
 firmware-sof-signed
+focus-timer
 fonts-cantarell
 gcc-14-base
 gdm3
