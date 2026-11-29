@@ -42,15 +42,6 @@ su - -c "reboot"
 
 ---
 
-### 3. Apply Desktop Theme, Panel Tools & Keybindings
-After logging into JWM with your personal admin account, open a terminal (`LXTerminal`) and run `theme.sh`:
-
-```bash
-cd ~/os
-chmod +x theme.sh
-./theme.sh
-```
-
 **What `theme.sh` configures:**
 - **Dark Theme & Fonts:** `Arc-Dark` GTK theme, `Papirus-Dark` icons, `#1e1e2e` dark slate desktop background, and `JetBrains Mono` in `LXTerminal`.
 - **LightDM Login Screen:** Matches the `#1e1e2e` dark theme and `Arc-Dark` greeter.
