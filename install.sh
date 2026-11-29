@@ -1,8 +1,6 @@
-
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ensure script is executed as root (required on minimal Debian before sudo exists)
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Error: Run this script as root (e.g., su -)." >&2
   exit 1
@@ -10,7 +8,6 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-# Set to "true" to install the lightweight Wayland desktop (labwc + greetd)
 INSTALL_WAYLAND_DESKTOP="true"
 
 echo "[1/6] Updating system and installing core utilities, sudo, and acl..."
@@ -47,22 +44,30 @@ else
   usermod -aG sudo "${ADMIN_USER}"
 fi
 
-# Ensure the %sudo group rule is enabled in /etc/sudoers
 grep -Eq '^%sudo\s+' /etc/sudoers || echo '%sudo ALL=(ALL:ALL) ALL' >> /etc/sudoers
 
 ADMIN_HOME="$(getent passwd "${ADMIN_USER}" | cut -d: -f6)"
 
 if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
-  echo "[3/6] Installing Wayland desktop stack and session/login dependencies..."
+  echo "[3/6] Installing Wayland desktop stack + SDDM..."
+
+  # Purge the greetd/seatd stack from any previous run of this script.
+  # seatd conflicts with systemd-logind and breaks libseat session lookup.
+  systemctl disable --now greetd seatd 2>/dev/null || true
+  apt-get purge -y greetd tuigreet greetd-common seatd 2>/dev/null || true
+  apt-get autoremove -y 2>/dev/null || true
+  rm -f /etc/greetd/config.toml
+  rm -f /etc/pam.d/greetd
+  rm -f /etc/systemd/system/getty@tty1.service
+  systemctl daemon-reload
+
   apt-get install -y --no-install-recommends \
     labwc \
-    greetd \
-    tuigreet \
+    sddm \
     waybar \
     foot \
     fuzzel \
     swaybg \
-    seatd \
     polkitd \
     libpam-systemd \
     dbus-user-session \
@@ -70,24 +75,67 @@ if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
     pcmanfm \
     firefox-esr \
     arc-theme \
-    papirus-icon-theme \
     fonts-jetbrains-mono \
     fonts-dejavu-core
 
-  # Grant user access to seat, input, and GPU/DRM devices for Wayland
-  for grp in seat video input render; do
+  # GPU + input access for the compositor (logind handles the VT/seat)
+  for grp in video input render; do
     if getent group "${grp}" >/dev/null; then
       usermod -aG "${grp}" "${ADMIN_USER}"
     fi
   done
-  systemctl enable --now seatd || true
 
-  # Disable LightDM if migrating from X11 so it does not conflict with greetd on tty1
-  if systemctl is-enabled lightdm >/dev/null 2>&1; then
-    systemctl disable lightdm || true
+  # Any leftover LightDM must not compete for tty1
+  if systemctl list-unit-files 2>/dev/null | grep -q '^lightdm'; then
+    systemctl disable --now lightdm 2>/dev/null || true
   fi
 
-  # Strip telemetry, Pocket, sponsored tiles, and first-run promos from Firefox ESR
+  # --- Register labwc as a selectable Wayland session ---------------------
+  # SDDM builds its session list from *.desktop files in the Wayland
+  # SessionDir (/usr/share/wayland-sessions).
+  install -d -m 0755 /usr/share/wayland-sessions
+  cat <<'EOF' > /usr/share/wayland-sessions/labwc.desktop
+[Desktop Entry]
+Name=labwc
+Comment=Lightweight Wayland compositor
+Exec=labwc
+Type=Application
+DesktopNames=labwc
+EOF
+
+  # --- SDDM configuration --------------------------------------------------
+  # Plain X11 greeter is the most dependable host for launching Wayland
+  # sessions on Debian. Avatars/icon imagery explicitly off.
+  install -d -m 0755 /etc/sddm.conf.d
+  cat <<'EOF' > /etc/sddm.conf.d/10-labwc-dark.conf
+[General]
+DisplayServer=x11-user
+Numlock=on
+
+[Theme]
+# 'maldives' = flat dark background, no artwork, no icons.
+# If unavailable on your Debian release, change to 'breeze'.
+Current=maldives
+CursorTheme=breeze_cursors
+EnableAvatars=false
+DisableAvatarsThreshold=1000
+
+[Users]
+HideUsers=root
+HideShells=/sbin/nologin,/usr/sbin/nologin,/bin/false
+RememberLastSession=true
+RememberLastUser=true
+
+[Wayland]
+SessionDir=/usr/share/wayland-sessions
+SessionCommand=/usr/share/sddm/scripts/wayland-session
+SessionLogFile=.local/share/sddm/wayland-session.log
+EOF
+
+  systemctl enable sddm.service
+  systemctl set-default graphical.target
+
+  # --- Strip Firefox ESR telemetry / promos (unchanged) --------------------
   install -d -m 0755 /etc/firefox-esr/policies
   cat <<'EOF' > /etc/firefox-esr/policies/policies.json
 {
@@ -124,26 +172,10 @@ if [[ "${INSTALL_WAYLAND_DESKTOP}" == "true" ]]; then
 }
 EOF
 
-  # Detect the greetd system user (_greetd on Debian) and configure tuigreet -> labwc
-  GREETD_USER="_greetd"
-  if ! id "${GREETD_USER}" >/dev/null 2>&1; then
-    GREETD_USER="greetd"
-  fi
-
-  install -d -m 0755 /etc/greetd
-  cat <<EOF > /etc/greetd/config.toml
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --cmd labwc"
-user = "${GREETD_USER}"
-EOF
-
-  systemctl set-default graphical.target
-  systemctl enable greetd
-
-  # Create baseline labwc Wayland config for ADMIN_USER
+  # --- Baseline labwc config ----------------------------------------------
+  install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
+    "${ADMIN_HOME}/.config/labwc" \
+    "${ADMIN_HOME}/.config/waybox_placeholder" 2>/dev/null || true
   install -d -m 0755 -o "${ADMIN_USER}" -g "${ADMIN_USER}" \
     "${ADMIN_HOME}/.config/labwc" \
     "${ADMIN_HOME}/.config/waybar"
@@ -158,6 +190,8 @@ EOF
   cat <<'EOF' > "${ADMIN_HOME}/.config/labwc/autostart"
 swaybg -c '#1e1e2e' >/dev/null 2>&1 &
 waybar >/dev/null 2>&1 &
+gsettings set org.gnome.desktop.interface gtk-theme 'Arc-Dark' 2>/dev/null &
+gsettings set org.gnome.desktop.interface icon-theme 'hicolor' 2>/dev/null &
 EOF
 
   cat <<'EOF' > "${ADMIN_HOME}/.config/labwc/rc.xml"
@@ -166,6 +200,12 @@ EOF
   <core>
     <decoration>server</decoration>
   </core>
+  <theme>
+    <name>Arc-Dark</name>
+    <iconTheme></iconTheme>
+    <fallbackIconTheme>hicolor</fallbackIconTheme>
+    <cornerRadius>4</cornerRadius>
+  </theme>
   <desktops number="4" />
   <keyboard>
     <default />
@@ -188,7 +228,7 @@ EOF
 </labwc_config>
 EOF
 
-  # Baseline Waybar config so the bar renders immediately on first login
+  # --- Waybar baseline -----------------------------------------------------
   if [[ ! -f "${ADMIN_HOME}/.config/waybar/config.jsonc" ]]; then
     cat <<'EOF' > "${ADMIN_HOME}/.config/waybar/config.jsonc"
 {
@@ -202,8 +242,8 @@ EOF
   "custom/files": { "format": " Files ", "tooltip": false, "on-click": "pcmanfm" },
   "custom/web": { "format": " Web ", "tooltip": false, "on-click": "firefox-esr" },
   "wlr/taskbar": {
-    "format": "{icon} {title:.24}",
-    "icon-size": 16,
+    "format": "{title:.24}",
+    "icon-size": 0,
     "on-click": "activate",
     "on-click-middle": "close"
   },
@@ -218,9 +258,7 @@ EOF
 EOF
   fi
 
-  chown -R "${ADMIN_USER}:${ADMIN_USER}" \
-    "${ADMIN_HOME}/.config/labwc" \
-    "${ADMIN_HOME}/.config/waybar"
+  chown -R "${ADMIN_USER}:${ADMIN_USER}" "${ADMIN_HOME}/.config"
 fi
 
 echo "[4/6] Creating workspace directory for '${ADMIN_USER}'..."
@@ -233,21 +271,18 @@ apt-get install -y --no-install-recommends \
   unattended-upgrades \
   apt-listchanges
 
-# Restrict 'su' usage to members of the sudo group
-if grep -q "^# auth required pam_wheel.so" /etc/pam.d/su; then
-  sed -i 's/^# auth required pam_wheel.so/auth required pam_wheel.so group=sudo/' /etc/pam.d/su
+if grep -Eq '^#auth required pam_wheel\.so' /etc/pam.d/su; then
+  sed -i 's|^#auth required pam_wheel\.so.*|auth required pam_wheel.so use_uid group=sudo|' /etc/pam.d/su
 fi
 
-# Configure Firewall (Deny all incoming, allow outgoing)
 ufw default deny incoming
 ufw default allow outgoing
-# Uncomment the line below if you administer this laptop remotely over SSH:
+# Uncomment for remote SSH administration:
 # ufw limit 22/tcp comment 'Rate-limited SSH'
 ufw --force enable
 
-# Harden SSH if openssh-server is installed
 if [[ -f /etc/ssh/sshd_config ]]; then
-  cat <<EOF > /etc/ssh/sshd_config.d/99-hardening.conf
+  cat > /etc/ssh/sshd_config.d/99-hardening.conf <<EOF
 PermitRootLogin no
 PasswordAuthentication no
 PermitEmptyPasswords no
@@ -255,7 +290,7 @@ X11Forwarding no
 MaxAuthTries 3
 AllowUsers ${ADMIN_USER}
 EOF
-  systemctl restart ssh || true
+  systemctl restart ssh 2>/dev/null || true
 fi
 
 dpkg-reconfigure -f noninteractive unattended-upgrades
@@ -268,7 +303,10 @@ apt-get clean
 echo "================================================================="
 echo "Setup complete."
 echo " - User '${ADMIN_USER}' configured with sudo + Wayland desktop."
-echo " - Login stack: greetd + tuigreet + seatd + libpam-systemd -> labwc"
+echo " - Login manager: SDDM (dark, no avatars) -> labwc session"
+echo " - Session file: /usr/share/wayland-sessions/labwc.desktop"
 echo " - Apps: foot, fuzzel, waybar, firefox-esr (de-bloated), pcmanfm"
 echo " - Firewall active (all inbound ports blocked)."
+echo ""
+echo " Reboot now, then pick 'labwc' in the SDDM session menu."
 echo "================================================================="
