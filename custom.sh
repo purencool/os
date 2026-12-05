@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Snap and Flatpack
+sudo apt install -y snapd flatpak flatpak-builder
+
+# Snap packages
+sudo snap install snapcraft --classic
+
+# Flatpak runtime
+flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install -y flathub org.freedesktop.Sdk//23.08
+
 # Flutter
 if [[ ! -d "$HOME/develop" ]]; then
   mkdir -p ~/develop
