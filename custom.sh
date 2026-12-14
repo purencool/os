@@ -13,14 +13,7 @@ fi
 
 # DDEV 
 if ! command -v ddev &> /dev/null; then
-  echo "Installing DDEV..."
-  sudo apt-get update && sudo apt-get install -y curl
-  sudo install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://ddev.com | gpg --dearmor | sudo tee /etc/apt/keyrings/ddev.gpg > /dev/null
-  sudo chmod a+r /etc/apt/keyrings/ddev.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/ddev.gpg] https://ddev.com * *" | sudo tee /etc/apt/sources.list.d/ddev.list > /dev/null
-  sudo apt-get update && sudo apt-get install -y ddev
-  mkcert -install
+  curl -fsSL https://ddev.com/install.sh | bash
 fi
 
 # Flutter
