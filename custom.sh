@@ -45,7 +45,7 @@ fi
 # Flutter
 if [[ ! -d "$HOME/develop/flutter" ]]; then
   mkdir -p "$HOME/develop"
-  git clone https://github.com/flutter/flutter.git -b stable "$HOME/develop/flutter"
+  git clone https://github.com -b stable "$HOME/develop/flutter"
   echo 'export PATH="$HOME/develop/flutter/bin:$PATH"' >> ~/.bashrc
   echo 'export CHROME_EXECUTABLE=/usr/bin/chromium' >> ~/.bashrc
   export PATH="$HOME/develop/flutter/bin:$PATH"
@@ -54,12 +54,12 @@ fi
 
 # Zed
 if ! command -v zed &> /dev/null; then
-  curl -f https://zed.dev/install.sh | sh
+  curl -f https://zed.dev | sh
 fi
 
 # Brave
 if ! command -v brave-browser &> /dev/null; then
-  curl -fsS https://dl.brave.com/install.sh | sh
+  curl -fsS https://brave.com | sh
 fi
 
 # Colloc8
