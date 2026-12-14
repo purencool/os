@@ -5,16 +5,13 @@ set -euo pipefail
 if ! command -v docker &> /dev/null; then
   echo "Setting up lightweight Docker Engine, Compose, and DDEV..."
 
-  # 1. Create your workspace directory
-  mkdir -p "$HOME/develop"
-
-  # 2. Install base prerequisites
+  # 1. Install base prerequisites
   sudo apt-get update
   sudo apt-get install -y ca-certificates curl gnupg
 
-  # 3. Add Docker's official GPG key and repository
+  # 2. Add Docker's official GPG key and repository
   sudo install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://docker.com | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  curl -fsSL https://docker.com | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
   sudo chmod a+r /etc/apt/keyrings/docker.gpg
 
   echo \
@@ -22,23 +19,22 @@ if ! command -v docker &> /dev/null; then
     $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
     sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 
-  # 4. Install Docker Engine CLI, Compose plugin, and Buildx (required by DDEV)
+  # 3. Install Docker Engine CLI, Compose plugin, and Buildx (required by DDEV)
   sudo apt-get update
   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-  # 5. Allow running Docker without sudo
+  # 4. Allow running Docker without sudo
   sudo usermod -aG docker "$USER"
 
-  # 6. Add DDEV's official GPG key and repository
-  curl -fsSL https://packages.ddev.com/public/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/ddev.gpg
+  # 5. Add DDEV's official GPG key and repository
+  curl -fsSL https://ddev.com | sudo gpg --dearmor --yes -o /etc/apt/keyrings/ddev.gpg
   sudo chmod a+r /etc/apt/keyrings/ddev.gpg
 
   echo \
-    "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ddev.gpg] https://packages.ddev.com/public/deb/ubuntu \
-    stable main" | \
+    "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ddev.gpg] https://ddev.com * *" | \
     sudo tee /etc/apt/sources.list.d/ddev.list > /dev/null
 
-  # 7. Install DDEV and mkcert (for local HTTPS)
+  # 6. Install DDEV and mkcert (for local HTTPS)
   sudo apt-get update
   sudo apt-get install -y ddev
   mkcert -install
@@ -47,22 +43,26 @@ if ! command -v docker &> /dev/null; then
 fi
 
 # Flutter
-if [[ ! -d "$HOME/develop" ]]; then
-  mkdir -p ~/develop
-  git clone https://github.com/flutter/flutter.git -b stable ~/develop/flutter
+if [[ ! -d "$HOME/develop/flutter" ]]; then
+  mkdir -p "$HOME/develop"
+  git clone https://github.com/flutter/flutter.git -b stable "$HOME/develop/flutter"
   echo 'export PATH="$HOME/develop/flutter/bin:$PATH"' >> ~/.bashrc
   echo 'export CHROME_EXECUTABLE=/usr/bin/chromium' >> ~/.bashrc
-  source ~/.bashrc
+  export PATH="$HOME/develop/flutter/bin:$PATH"
   flutter doctor
 fi
 
 # Zed
-curl -f https://zed.dev/install.sh | sh
+if ! command -v zed &> /dev/null; then
+  curl -f https://zed.dev/install.sh | sh
+fi
 
 # Brave
-curl -fsS https://dl.brave.com/install.sh | sh
+if ! command -v brave-browser &> /dev/null; then
+  curl -fsS https://dl.brave.com/install.sh | sh
+fi
 
 # Colloc8
-curl -fsSL https://githubusercontent.com | bash
-
-
+if ! command -v colloc8 &> /dev/null; then
+  curl -fsSL https://githubusercontent.com | bash
+fi
